@@ -65,6 +65,8 @@ target_sources(
     src/obs/help-url.c
     src/obs/help-open.h
     src/obs/help-open.c
+    src/obs/help-button.h
+    src/obs/help-button.c
     src/obs/playlister-source.c
     src/obs/player.h
     src/obs/player.c

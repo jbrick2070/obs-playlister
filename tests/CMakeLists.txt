@@ -127,12 +127,39 @@ add_test(
     "${CMAKE_CURRENT_SOURCE_DIR}/check-help-vectors.cmake"
 )
 set_tests_properties(check-help-vectors-catches-a-change PROPERTIES WILL_FAIL TRUE)
-# the Help button is the row after the version line, a plain button, with a native opener on all three systems
+# The Help rows on a headless libobs: a failure at once, a later failure through the weak source to a Properties
+# rebuild, a source gone by then (a stand-in opener: no browser)
+obs_playlister_add_test(
+  test-help-button
+  test-help-button.c
+  "${CMAKE_SOURCE_DIR}/src/obs/help-button.c"
+  "${CMAKE_SOURCE_DIR}/src/obs/help-url.c"
+  "${CMAKE_SOURCE_DIR}/src/obs/help-open.c"
+)
+target_link_libraries(test-help-button PRIVATE plugin-support)
+if(WIN32)
+  target_link_libraries(test-help-button PRIVATE shell32)
+else()
+  target_link_libraries(test-help-button PRIVATE Threads::Threads)
+endif()
+# Help, its tooltip and the no-browser line say Help as OBS's Help menu does, in all 13 languages; a wrong word fails
+add_test(
+  NAME check-help-label
+  COMMAND
+    "${CMAKE_COMMAND}" "-DLOCALE_DIR=${CMAKE_SOURCE_DIR}/data/locale" -P
+    "${CMAKE_CURRENT_SOURCE_DIR}/check-help-label.cmake"
+)
+add_test(
+  NAME check-help-label-catches-a-wrong-word
+  COMMAND
+    "${CMAKE_COMMAND}" "-DLOCALE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/help-label-bad" -P
+    "${CMAKE_CURRENT_SOURCE_DIR}/check-help-label.cmake"
+)
+set_tests_properties(check-help-label-catches-a-wrong-word PROPERTIES WILL_FAIL TRUE)
+# the Help rows come after the version line, a plain button, a native opener, watchers joined at unload
 add_test(
   NAME check-help-row
-  COMMAND
-    "${CMAKE_COMMAND}" "-DSOURCE_FILE=${CMAKE_SOURCE_DIR}/src/obs/playlister-source.c"
-    "-DOPEN_FILE=${CMAKE_SOURCE_DIR}/src/obs/help-open.c" -P "${CMAKE_CURRENT_SOURCE_DIR}/check-help-row.cmake"
+  COMMAND "${CMAKE_COMMAND}" "-DSOURCE_DIR=${CMAKE_SOURCE_DIR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/check-help-row.cmake"
 )
 set(
   _list_parse

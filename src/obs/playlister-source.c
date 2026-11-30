@@ -31,8 +31,6 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include "core/url.h"
 #include "providers/fold-key.h"
 #include "vendor.h"
-#include "help-open.h"
-#include "help-url.h"
 
 /* the audio queue's planes go straight into struct obs_source_audio */
 _Static_assert(PL_AUDIO_MAX_PLANES == MAX_AV_PLANES, "the audio queue must have as many planes as libobs");
@@ -81,7 +79,6 @@ static void end_reached_locked(struct media_playlist_source *mps);
 static void media_source_ended(void *data, calldata_t *cd);
 void mps_audio_callback(void *data, obs_source_t *source, const struct audio_data *audio_data, bool muted);
 static bool play_selected_clicked(obs_properties_t *props, obs_property_t *property, void *data);
-static bool help_clicked(obs_properties_t *props, obs_property_t *property, void *data);
 static void show_status_block(struct media_playlist_source *mps, obs_property_t *p, obs_data_t *edited,
 			      const char *note);
 static bool row_playable(const struct media_playlist_source *mps, const struct media_file_data *row);
@@ -198,8 +195,6 @@ struct obs_source_info media_playlist_source_info = {
 #define S_LIVE_NOTE "live_note"                 /* changes go live at once (R-UX-3), an info text; no setting */
 #define S_SPEED_WARNING "speed_warning"         /* a Speed change restarts the item, an info text; no setting */
 #define S_PLAY_SELECTED "play_selected"         /* the Play now button; no setting */
-#define S_HELP "help"                           /* the Help button (design v2 A6); no setting */
-#define S_HELP_NO_BROWSER "help_no_browser"     /* no browser opened: the address, an info text; no setting */
 /* Properties shows the playlist, its status and the few options most people use; the rest appears with this box
  * ticked (R-UX-10). Saved with the source like any setting, but it only changes the window. */
 #define S_SHOW_ADVANCED "show_advanced"
@@ -271,9 +266,6 @@ struct obs_source_info media_playlist_source_info = {
 #define T_APPLY_WAITING_TOOLTIP T_("ApplyWaitingChanges.Tooltip")
 #define T_ROW_STATUS T_("RowStatus")
 #define T_PLUGIN_VERSION T_("PluginVersion")
-#define T_HELP T_("Help")
-#define T_HELP_TOOLTIP T_("Help.Tooltip")
-#define T_HELP_NO_BROWSER T_("HelpNoBrowser")
 #define T_PLAY_SELECTED_FILE T_("PlaySelectedFile")
 #define T_ROW_KIND_FILE T_("RowKind.File")
 #define T_ROW_KIND_URL T_("RowKind.Url")
@@ -995,89 +987,6 @@ void mps_audio_callback(void *data, obs_source_t *source, const struct audio_dat
 	struct media_playlist_source *mps = data;
 	pl_player_child_audio(&mps->player);
 	pl_audio_queue_push(&mps->audio, audio_data->data, audio_data->frames, audio_data->timestamp);
-}
-
-/* The HelpNoBrowser row: "No web browser opened. The help is at <url>" while url is set, hidden while it is NULL. */
-static void show_help_no_browser(obs_property_t *row, const char *url)
-{
-	if (!row)
-		return;
-	struct dstr text = {0};
-	dstr_copy(&text, T_HELP_NO_BROWSER);
-	dstr_replace(&text, "%1", url ? url : "");
-	obs_property_set_description(row, text.array);
-	dstr_free(&text);
-	obs_property_set_visible(row, url != NULL);
-}
-
-static void set_help_failed_url(struct media_playlist_source *mps, const char *url)
-{
-	if (!mps)
-		return;
-	pthread_mutex_lock(&mps->mutex);
-	bfree(mps->help_failed_url);
-	mps->help_failed_url = url ? bstrdup(url) : NULL;
-	pthread_mutex_unlock(&mps->mutex);
-}
-
-/* What a Help click hands to the thread that waits for "open" or "xdg-open" (macOS, Linux) */
-struct help_wait {
-	obs_weak_source_t *source; /* NULL for Properties without a source */
-	char url[512];
-};
-
-/* The opener has exited (a background thread). When it failed, the source's Properties are built again with the
- * address shown: obs_source_update_properties reaches the Properties window through OBS's signal, queued to its
- * thread, and the source may be gone by then (a weak reference). */
-static void help_wait_done(void *ctx, bool ok)
-{
-	struct help_wait *w = ctx;
-	if (!ok) {
-		obs_log(LOG_WARNING, "Help: no web browser opened; the help is at %s", w->url);
-		obs_source_t *source = w->source ? obs_weak_source_get_source(w->source) : NULL;
-		if (source) {
-			set_help_failed_url(obs_obj_get_data(source), w->url);
-			obs_source_update_properties(source);
-			obs_source_release(source);
-		}
-	}
-	obs_weak_source_release(w->source);
-	bfree(w);
-}
-
-/* Help: opens Playlister's page of Fadester Help in OBS's language. When no browser opens, the row under the button
- * gives the address (at once on Windows and when the opener cannot start; when "open" or "xdg-open" exits with an
- * error, a moment later). true redraws the window with the row changed. */
-static bool help_clicked(obs_properties_t *props, obs_property_t *property, void *data)
-{
-	UNUSED_PARAMETER(property);
-	struct media_playlist_source *mps = data;
-	struct help_wait *w = bzalloc(sizeof(*w));
-	pl_help_page_url(obs_get_locale(), PL_HELP_PAGE, w->url, sizeof(w->url));
-	w->source = mps ? obs_source_get_weak_source(mps->source) : NULL;
-	obs_log(LOG_INFO, "Help: opening %s", w->url);
-
-	obs_property_t *row = obs_properties_get(props, S_HELP_NO_BROWSER);
-	bool was_shown = row && obs_property_visible(row);
-	set_help_failed_url(mps, NULL);
-
-	switch (pl_help_open(w->url, help_wait_done, w)) {
-	case PL_HELP_OPEN_FAILED:
-		obs_log(LOG_WARNING, "Help: no web browser opened; the help is at %s", w->url);
-		set_help_failed_url(mps, w->url);
-		show_help_no_browser(row, w->url);
-		obs_weak_source_release(w->source);
-		bfree(w);
-		return true;
-	case PL_HELP_OPEN_DONE:
-		obs_weak_source_release(w->source);
-		bfree(w);
-		break;
-	case PL_HELP_OPEN_WAITING:
-		break; /* w is help_wait_done's now */
-	}
-	show_help_no_browser(row, NULL);
-	return was_shown;
 }
 
 static bool play_selected_clicked(obs_properties_t *props, obs_property_t *property, void *data)
@@ -2891,7 +2800,7 @@ static void mps_destroy(void *data)
 		bfree(mps->missing_paths.array[i]);
 	da_free(mps->missing_paths);
 	pthread_mutex_destroy(&mps->mutex);
-	bfree(mps->help_failed_url);
+	pl_help_button_free(&mps->help);
 	bfree(mps->current_item_key);
 	bfree(mps->now_next_told);
 	bfree(mps);
@@ -3045,6 +2954,9 @@ static void *mps_create(obs_data_t *settings, obs_source_t *source)
 		mps->kept_size = pack_size((struct pl_size){(uint32_t)saved_width, (uint32_t)saved_height});
 
 	shuffler_init(&mps->shuffler);
+	/* R-UX-24: first, so the error path below always frees a valid Help state */
+	if (!pl_help_button_init(&mps->help, source))
+		goto error;
 
 	/* before any callback that takes them is registered. The list lock holds a valid value before its init, because
 	 * the error path destroys it; the audio queue frees nothing it did not set up. */
@@ -3923,20 +3835,8 @@ static obs_properties_t *mps_properties(void *data)
 	obs_properties_add_text(props, S_PLUGIN_VERSION, version.array, OBS_TEXT_INFO);
 	dstr_free(&version);
 
-	/* design v2 A6: Playlister's page of Fadester Help in OBS's language, in one click (a plain button: OBS's URL
-	 * button asks "Open this link?" first). Under it, hidden, the address for when no browser opened. */
-	p = obs_properties_add_button2(props, S_HELP, T_HELP, help_clicked, mps);
-	obs_property_set_long_description(p, T_HELP_TOOLTIP);
-	char *failed_url = NULL;
-	if (mps) {
-		pthread_mutex_lock(&mps->mutex);
-		failed_url = mps->help_failed_url ? bstrdup(mps->help_failed_url) : NULL;
-		pthread_mutex_unlock(&mps->mutex);
-	}
-	p = obs_properties_add_text(props, S_HELP_NO_BROWSER, "", OBS_TEXT_INFO);
-	obs_property_text_set_info_type(p, OBS_TEXT_INFO_WARNING);
-	show_help_no_browser(p, failed_url);
-	bfree(failed_url);
+	/* R-UX-24: Help, one click to Playlister's page of Fadester Help, and under it the address when no browser opened */
+	pl_help_button_add(props, mps ? &mps->help : NULL);
 
 	return props;
 }

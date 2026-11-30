@@ -115,7 +115,7 @@ static volatile int g_last_ok = -1;
 static void on_wait(void *ctx, bool ok)
 {
 	assert(ctx == (void *)&g_calls);
-	g_last_ok = ok ? 1 : 0;
+	__atomic_store_n(&g_last_ok, ok ? 1 : 0, __ATOMIC_SEQ_CST);
 	__atomic_add_fetch(&g_calls, 1, __ATOMIC_SEQ_CST);
 }
 
@@ -133,13 +133,13 @@ static void test_opener_child(void)
 	/* "true" stands for an opener that hands the page over: reported once as ok */
 	assert(pl_help_open_with("true", BASE "en/playlister.html", on_wait, (void *)&g_calls) == PL_HELP_OPEN_WAITING);
 	wait_for_calls(1);
-	assert(g_last_ok == 1);
+	assert(__atomic_load_n(&g_last_ok, __ATOMIC_SEQ_CST) == 1);
 
 	/* "false" stands for xdg-open or open exiting with an error after it started: reported once, not ok */
 	assert(pl_help_open_with("false", BASE "en/playlister.html", on_wait, (void *)&g_calls) ==
 	       PL_HELP_OPEN_WAITING);
 	wait_for_calls(2);
-	assert(g_last_ok == 0);
+	assert(__atomic_load_n(&g_last_ok, __ATOMIC_SEQ_CST) == 0);
 
 	/* a program that is not there: fails at once, wait is never called */
 	assert(pl_help_open_with("playlister-no-such-opener", BASE "en/playlister.html", on_wait, (void *)&g_calls) ==
@@ -155,6 +155,26 @@ static void test_opener_child(void)
 	/* no zombie: every child was waited for, so this process has none left */
 	errno = 0;
 	assert(waitpid(-1, NULL, WNOHANG) == -1 && errno == ECHILD);
+
+	/* an opener that stays running (an xdg-open that runs the browser itself) counts as opened after the set time */
+	pl_help_open_set_success_after_ms(100);
+	assert(pl_help_open_with("sleep", "3", on_wait, (void *)&g_calls) == PL_HELP_OPEN_WAITING);
+	wait_for_calls(9);
+	assert(__atomic_load_n(&g_last_ok, __ATOMIC_SEQ_CST) == 1);
+
+	/* module unload: a watcher still waiting is told ok at once, and every watcher is joined within moments (no
+	 * thread left running this module's code); the still-running child is left alone */
+	pl_help_open_set_success_after_ms(60000);
+	assert(pl_help_open_with("sleep", "3", on_wait, (void *)&g_calls) == PL_HELP_OPEN_WAITING);
+	struct timespec start, end;
+	clock_gettime(CLOCK_MONOTONIC, &start);
+	pl_help_open_shutdown();
+	clock_gettime(CLOCK_MONOTONIC, &end);
+	double seconds = (double)(end.tv_sec - start.tv_sec) + (double)(end.tv_nsec - start.tv_nsec) / 1e9;
+	assert(seconds < 1.0);
+	assert(__atomic_load_n(&g_calls, __ATOMIC_SEQ_CST) == 10);
+	assert(__atomic_load_n(&g_last_ok, __ATOMIC_SEQ_CST) == 1);
+	pl_help_open_set_success_after_ms(PL_HELP_SUCCESS_AFTER_MS);
 }
 #endif
 
@@ -166,6 +186,8 @@ int main(void)
 	test_open_nothing();
 #ifndef _WIN32
 	test_opener_child();
+#else
+	pl_help_open_shutdown(); /* nothing is watched on Windows: returns at once */
 #endif
 	printf("test-help: all passed\n");
 	return 0;

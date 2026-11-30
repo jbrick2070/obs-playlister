@@ -1,43 +1,50 @@
-# obs-playlister: the Help button of the source's Properties (help everywhere, design v2 A6)
+# obs-playlister: the Help rows of the source's Properties (R-UX-24, help everywhere design v2 A6)
 # Copyright (C) 2026 Jeffrey A. Brick
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
-# The source's Properties end with the version line, then Help (a plain button: OBS's URL button asks "Open this
-# link?" first, which is not one click), then the hidden HelpNoBrowser row. Help opens the browser natively on every
-# system: ShellExecuteW (success above 32) on Windows; on macOS and Linux posix_spawnp with the environment a loadable
-# module may use, and a waitpid that reaps the child. Run with -DSOURCE_FILE=<playlister-source.c>
-# -DOPEN_FILE=<help-open.c>.
+# The source's Properties end with the version line, then the Help rows (help-button.c: a plain Help button, since
+# OBS's URL button asks "Open this link?" first, then the hidden HelpNoBrowser row). Help opens the browser natively:
+# ShellExecuteW (success above 32) on Windows; on macOS and Linux posix_spawnp with the environment a loadable module may
+# use, and watcher threads that reap the child and are joined at module unload. test-help-button checks the rows'
+# behaviour; this checks how the plugin wires them. Run with -DSOURCE_DIR=<repo>.
 
-file(READ "${SOURCE_FILE}" _source)
+file(READ "${SOURCE_DIR}/src/obs/playlister-source.c" _source)
 string(FIND "${_source}" "static obs_properties_t *mps_properties(void *data)\n{" _start)
 if(_start LESS 0)
-  message(FATAL_ERROR "help row: mps_properties not found in ${SOURCE_FILE}")
+  message(FATAL_ERROR "help row: mps_properties not found")
 endif()
 string(SUBSTRING "${_source}" ${_start} -1 _body)
 string(FIND "${_body}" "\n}\n" _end)
 string(SUBSTRING "${_body}" 0 ${_end} _body)
-
 string(FIND "${_body}" "S_PLUGIN_VERSION, version.array" _version)
-string(FIND "${_body}" "obs_properties_add_button2(props, S_HELP, T_HELP, help_clicked, mps)" _help)
-string(FIND "${_body}" "obs_properties_add_text(props, S_HELP_NO_BROWSER" _row)
+string(FIND "${_body}" "pl_help_button_add(props, mps ? &mps->help : NULL);" _help)
 string(FIND "${_body}" "return props;" _return REVERSE)
-if(_version LESS 0 OR _help LESS 0 OR _row LESS 0)
-  message(FATAL_ERROR "help row: the version line, the Help button or the HelpNoBrowser row is missing")
+if(_version LESS 0 OR _help LESS 0)
+  message(FATAL_ERROR "help row: the version line or the Help rows are missing from mps_properties")
 endif()
-if(NOT (_version LESS _help AND _help LESS _row AND _row LESS _return))
-  message(FATAL_ERROR "help row: the order must be the version line, Help, HelpNoBrowser, then nothing else")
+if(NOT (_version LESS _help AND _help LESS _return))
+  message(FATAL_ERROR "help row: the Help rows must come after the version line")
 endif()
-string(SUBSTRING "${_body}" ${_row} -1 _tail)
+string(SUBSTRING "${_body}" ${_help} -1 _tail)
 string(REGEX MATCHALL "obs_properties_add_[a-z_0-9]+[(]" _after "${_tail}")
 list(LENGTH _after _after_count)
-if(NOT _after_count EQUAL 1)
-  message(FATAL_ERROR "help row: a property is added after the HelpNoBrowser row")
-endif()
-if(_source MATCHES "OBS_BUTTON_URL")
-  message(FATAL_ERROR "help row: OBS_BUTTON_URL asks \"Open this link?\" first; Help must open in one click")
+if(NOT _after_count EQUAL 0)
+  message(FATAL_ERROR "help row: a property is added after the Help rows")
 endif()
 
-file(READ "${OPEN_FILE}" _open)
+file(READ "${SOURCE_DIR}/src/obs/help-button.c" _button)
+string(FIND "${_button}" "obs_properties_add_button2(props, PL_HELP_PROPERTY" _b)
+string(FIND "${_button}" "obs_properties_add_text(props, PL_HELP_NO_BROWSER_PROPERTY" _r)
+if(_b LESS 0 OR _r LESS 0 OR NOT _b LESS _r)
+  message(FATAL_ERROR "help row: help-button.c must add the Help button, then the HelpNoBrowser row")
+endif()
+foreach(_file IN ITEMS _source _button)
+  if(${_file} MATCHES "OBS_BUTTON_URL")
+    message(FATAL_ERROR "help row: OBS_BUTTON_URL asks \"Open this link?\" first; Help must open in one click")
+  endif()
+endforeach()
+
+file(READ "${SOURCE_DIR}/src/obs/help-open.c" _open)
 foreach(
   _needed
   IN
@@ -48,7 +55,7 @@ foreach(
     "_NSGetEnviron()"
     "posix_spawnp("
     "waitpid("
-    "PTHREAD_CREATE_DETACHED"
+    "pthread_join("
     "\"xdg-open\""
     "\"open\""
 )
@@ -60,11 +67,24 @@ endforeach()
 foreach(
   _forbidden
   IN
-  ITEMS "signal(" "sigaction(" "SIGCHLD" "system(" "popen("
+  ITEMS "signal(" "sigaction(" "SIGCHLD" "system(" "popen(" "PTHREAD_CREATE_DETACHED"
 )
   string(FIND "${_open}" "${_forbidden}" _at)
   if(_at GREATER_EQUAL 0)
     message(FATAL_ERROR "help row: help-open.c must not use ${_forbidden}")
   endif()
 endforeach()
-message(STATUS "help row: version, Help, HelpNoBrowser, last; native opener on Windows, macOS and Linux")
+
+file(READ "${SOURCE_DIR}/src/plugin-main.c" _main)
+string(FIND "${_main}" "void obs_module_unload(void)\n{" _unload)
+if(_unload LESS 0)
+  message(FATAL_ERROR "help row: obs_module_unload not found")
+endif()
+string(SUBSTRING "${_main}" ${_unload} -1 _unload_body)
+string(FIND "${_unload_body}" "\n}\n" _unload_end)
+string(SUBSTRING "${_unload_body}" 0 ${_unload_end} _unload_body)
+string(FIND "${_unload_body}" "pl_help_open_shutdown();" _shutdown)
+if(_shutdown LESS 0)
+  message(FATAL_ERROR "help row: obs_module_unload must join the Help watchers (pl_help_open_shutdown)")
+endif()
+message(STATUS "help row: version, Help, HelpNoBrowser, last; native opener; watchers joined at unload")
