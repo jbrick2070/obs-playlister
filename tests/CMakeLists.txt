@@ -145,6 +145,11 @@ if(WIN32)
 else()
   target_link_libraries(test-help-button PRIVATE Threads::Threads)
 endif()
+# libobs on Linux needs an X display to start (its hotkeys open one, obs-nix-x11.c): without one the test reports
+# itself skipped (exit 77), which it does only when obs_startup fails on Linux; on Windows and macOS it always runs
+if(NOT WIN32 AND NOT OS_MACOS)
+  set_tests_properties(test-help-button PROPERTIES SKIP_RETURN_CODE 77)
+endif()
 # Help, its tooltip and the no-browser line say Help as OBS's Help menu does, in all 13 languages; a wrong word and a
 # missing text are reported (fixtures/help-label-bad: Italian "Guida", a Dutch file without Help.Tooltip, and German
 # with spaces around "=", which passes)

@@ -24,6 +24,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #undef NDEBUG
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <obs-module.h>
@@ -46,6 +47,9 @@ const char *obs_module_text(const char *key)
 }
 
 #define URL_DE "https://jbrick2070.github.io/streamdeck-fadester/help/de/playlister.html"
+
+/* ctest's SKIP_RETURN_CODE for this test (tests/CMakeLists.txt) */
+#define SKIPPED 77
 
 struct test_source {
 	struct pl_help_button help;
@@ -171,7 +175,19 @@ static obs_property_t *row_of(obs_properties_t *props)
 int main(void)
 {
 	pl_test_no_crash_dialogs();
-	assert(obs_startup("de-DE", NULL, NULL));
+	if (!obs_startup("de-DE", NULL, NULL)) {
+#if defined(_WIN32) || defined(__APPLE__)
+		assert(!"obs_startup failed"); /* headless libobs always starts here: a real failure */
+#else
+		/* libobs on Linux opens an X display for its hotkeys (obs-nix-x11.c) and cannot start without one (the CI
+		 * build jobs have none): reported skipped to ctest (SKIP_RETURN_CODE), never passed. */
+		const char *display = getenv("DISPLAY");
+		fprintf(stderr,
+			"test-help-button: SKIPPED: libobs could not start (DISPLAY=%s; it needs an X display)\n",
+			display ? display : "(not set)");
+		return SKIPPED;
+#endif
+	}
 	obs_register_source(&test_source_info);
 	pl_help_button_set_opener_for_test(stand_in_opener);
 	pl_help_button_set_rebuild_observer_for_test(on_rebuild_asked);
