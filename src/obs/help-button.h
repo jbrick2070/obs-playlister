@@ -42,6 +42,7 @@ extern "C" {
 struct pl_help_button {
 	obs_source_t *source; /* the source the rows belong to (not a reference: the button lives inside its data) */
 	pthread_mutex_t mutex;
+	bool mutex_ready; /* mutex was made (pl_help_button_free destroys only then) */
 	char *failed_url; /* the address of a failed open not shown yet, or NULL; under mutex */
 };
 
@@ -54,12 +55,15 @@ void pl_help_button_free(struct pl_help_button *b);
  * shown, and that address is then taken. b may be NULL (Properties without a source). */
 void pl_help_button_add(obs_properties_t *props, struct pl_help_button *b);
 
-/* The tests: the opener the button calls (pl_help_open when NULL). */
 typedef enum pl_help_open_result (*pl_help_opener_fn)(const char *url, pl_help_wait_fn wait, void *ctx);
+
+#ifdef PL_HELP_TEST_HOOKS /* defined for the test programs only (tests/CMakeLists.txt), never in the plugin */
+/* The tests: the opener the button calls (pl_help_open when NULL). */
 void pl_help_button_set_opener_for_test(pl_help_opener_fn opener);
 /* The tests: called just before the button asks OBS to rebuild a source's Properties (a later failure, the source still
  * there), so a test can tell "not asked" even after the source and its signals are gone. NULL: none. */
 void pl_help_button_set_rebuild_observer_for_test(void (*observer)(void));
+#endif
 
 #ifdef __cplusplus
 }

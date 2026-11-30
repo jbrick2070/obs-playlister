@@ -51,16 +51,24 @@ typedef void (*pl_help_wait_fn)(void *ctx, bool ok);
  * handed to wait. */
 enum pl_help_open_result pl_help_open(const char *url, pl_help_wait_fn wait, void *ctx);
 
-/* Module unload: stops watching (each pending wait is called with ok, at once) and joins every watcher thread. A child
- * still running is left alone (it may be the browser). Returns within a few tens of milliseconds. No-op on Windows. */
+/* Module unload: stops watching (each pending wait is called with ok, at once), joins the watcher thread, and starts
+ * nothing new while it runs. A child still running is left alone (it may be the browser). Returns within a few tens of
+ * milliseconds. No-op on Windows. */
 void pl_help_open_shutdown(void);
-
-/* The tests: how long a still-running opener takes to count as opened (PL_HELP_SUCCESS_AFTER_MS by default). */
-void pl_help_open_set_success_after_ms(unsigned ms);
 
 #ifndef _WIN32
 /* The same with another program in place of "open" / "xdg-open" (the tests: "true", "false", a missing program). */
 enum pl_help_open_result pl_help_open_with(const char *program, const char *url, pl_help_wait_fn wait, void *ctx);
+#endif
+
+#ifdef PL_HELP_TEST_HOOKS /* defined for the test programs only (tests/CMakeLists.txt), never in the plugin */
+/* How long a still-running opener takes to count as opened (PL_HELP_SUCCESS_AFTER_MS by default). */
+void pl_help_open_set_success_after_ms(unsigned ms);
+#ifndef _WIN32
+/* How many watcher threads have been started so far, and whether one is running now. */
+unsigned pl_help_open_watchers_started_for_test(void);
+bool pl_help_open_watcher_running_for_test(void);
+#endif
 #endif
 
 #ifdef __cplusplus

@@ -22,7 +22,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
  * not, a program that cannot start fails at once, and every child is reaped (no zombie). No test opens a browser. */
 
 #if !defined(_WIN32) && !defined(__APPLE__) && !defined(_POSIX_C_SOURCE)
-#define _POSIX_C_SOURCE 200809L /* nanosleep, waitpid under a strict -std=c17 */
+#define _POSIX_C_SOURCE 200809L /* nanosleep, waitpid, mkstemp under a strict -std=c17 */
 #endif
 
 #undef NDEBUG
@@ -38,7 +38,8 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 
 #ifndef _WIN32
 #include <errno.h>
-#include <sched.h>
+#include <stdlib.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -155,26 +156,104 @@ static void test_opener_child(void)
 	/* no zombie: every child was waited for, so this process has none left */
 	errno = 0;
 	assert(waitpid(-1, NULL, WNOHANG) == -1 && errno == ECHILD);
+}
 
+static double seconds_since(const struct timespec *start)
+{
+	struct timespec end;
+	clock_gettime(CLOCK_MONOTONIC, &end);
+	return (double)(end.tv_sec - start->tv_sec) + (double)(end.tv_nsec - start->tv_nsec) / 1e9;
+}
+
+/* Waits (at most 3 s) until the watcher thread has found nothing left and ended */
+static void wait_until_idle(void)
+{
+	for (int i = 0; i < 300 && pl_help_open_watcher_running_for_test(); ++i) {
+		struct timespec ts = {0, 10 * 1000 * 1000};
+		nanosleep(&ts, NULL);
+	}
+	assert(!pl_help_open_watcher_running_for_test());
+}
+
+/* An opener that outlives the set time and then fails: told once, "ok", and still reaped (by the idle poll). */
+static void test_late_failure_after_the_time(void)
+{
+	char script[] = "/tmp/pl-help-late-XXXXXX";
+	int fd = mkstemp(script);
+	assert(fd >= 0);
+	const char body[] = "#!/bin/sh\nsleep 0.4\nexit 1\n";
+	assert(write(fd, body, sizeof(body) - 1) == (ssize_t)(sizeof(body) - 1));
+	close(fd);
+	assert(chmod(script, 0700) == 0);
+
+	pl_help_open_set_success_after_ms(100);
+	int before = __atomic_load_n(&g_calls, __ATOMIC_SEQ_CST);
+	assert(pl_help_open_with(script, "x", on_wait, (void *)&g_calls) == PL_HELP_OPEN_WAITING);
+	wait_for_calls(before + 1);
+	assert(__atomic_load_n(&g_last_ok, __ATOMIC_SEQ_CST) == 1);        /* counted as opened */
+	wait_until_idle();                                                 /* it exited (status 1) and was reaped */
+	assert(__atomic_load_n(&g_calls, __ATOMIC_SEQ_CST) == before + 1); /* its late failure is not reported */
+	errno = 0;
+	assert(waitpid(-1, NULL, WNOHANG) == -1 && errno == ECHILD); /* no zombie */
+	unlink(script);
+	pl_help_open_set_success_after_ms(PL_HELP_SUCCESS_AFTER_MS);
+}
+
+/* One watcher thread for every click; a click after the list drained starts a new one */
+static void test_one_watcher(void)
+{
+	wait_until_idle();
+	unsigned started = pl_help_open_watchers_started_for_test();
+	int before = __atomic_load_n(&g_calls, __ATOMIC_SEQ_CST);
+	for (int i = 0; i < 6; ++i)
+		assert(pl_help_open_with("sleep", "0.3", on_wait, (void *)&g_calls) == PL_HELP_OPEN_WAITING);
+	assert(pl_help_open_watchers_started_for_test() == started + 1); /* repeated clicks share it */
+	wait_for_calls(before + 6);
+	wait_until_idle(); /* the list drained: it ended */
+	assert(pl_help_open_with("true", "x", on_wait, (void *)&g_calls) == PL_HELP_OPEN_WAITING);
+	assert(pl_help_open_watchers_started_for_test() == started + 2); /* a new one for the next click */
+	wait_for_calls(before + 7);
+	wait_until_idle();
+	errno = 0;
+	assert(waitpid(-1, NULL, WNOHANG) == -1 && errno == ECHILD);
+}
+
+/* Module unload, while one opener is still awaited and while the watcher only waits to reap (idle) */
+static void test_shutdown(void)
+{
 	/* an opener that stays running (an xdg-open that runs the browser itself) counts as opened after the set time */
 	pl_help_open_set_success_after_ms(100);
+	int before = __atomic_load_n(&g_calls, __ATOMIC_SEQ_CST);
 	assert(pl_help_open_with("sleep", "3", on_wait, (void *)&g_calls) == PL_HELP_OPEN_WAITING);
-	wait_for_calls(9);
+	wait_for_calls(before + 1);
 	assert(__atomic_load_n(&g_last_ok, __ATOMIC_SEQ_CST) == 1);
 
-	/* module unload: a watcher still waiting is told ok at once, and every watcher is joined within moments (no
-	 * thread left running this module's code); the still-running child is left alone */
-	pl_help_open_set_success_after_ms(60000);
-	assert(pl_help_open_with("sleep", "3", on_wait, (void *)&g_calls) == PL_HELP_OPEN_WAITING);
-	struct timespec start, end;
+	/* the watcher has nothing to report and waits a second between polls: shutdown wakes it at once */
+	struct timespec start;
 	clock_gettime(CLOCK_MONOTONIC, &start);
 	pl_help_open_shutdown();
-	clock_gettime(CLOCK_MONOTONIC, &end);
-	double seconds = (double)(end.tv_sec - start.tv_sec) + (double)(end.tv_nsec - start.tv_nsec) / 1e9;
-	assert(seconds < 1.0);
-	assert(__atomic_load_n(&g_calls, __ATOMIC_SEQ_CST) == 10);
+	assert(seconds_since(&start) < 0.25);
+	assert(!pl_help_open_watcher_running_for_test());
+	assert(__atomic_load_n(&g_calls, __ATOMIC_SEQ_CST) == before + 1); /* told once only */
+
+	/* a watcher still waiting for an answer is told ok at once, and joined within moments; the still-running child is
+	 * left alone */
+	pl_help_open_set_success_after_ms(60000);
+	assert(pl_help_open_with("sleep", "3", on_wait, (void *)&g_calls) == PL_HELP_OPEN_WAITING);
+	clock_gettime(CLOCK_MONOTONIC, &start);
+	pl_help_open_shutdown();
+	assert(seconds_since(&start) < 0.25);
+	assert(__atomic_load_n(&g_calls, __ATOMIC_SEQ_CST) == before + 2);
 	assert(__atomic_load_n(&g_last_ok, __ATOMIC_SEQ_CST) == 1);
 	pl_help_open_set_success_after_ms(PL_HELP_SUCCESS_AFTER_MS);
+
+	/* used again after a shutdown (the module loaded again): a click starts a new watcher and is answered */
+	unsigned started = pl_help_open_watchers_started_for_test();
+	assert(pl_help_open_with("false", "x", on_wait, (void *)&g_calls) == PL_HELP_OPEN_WAITING);
+	assert(pl_help_open_watchers_started_for_test() == started + 1);
+	wait_for_calls(before + 3);
+	assert(__atomic_load_n(&g_last_ok, __ATOMIC_SEQ_CST) == 0);
+	pl_help_open_shutdown();
 }
 #endif
 
@@ -186,6 +265,9 @@ int main(void)
 	test_open_nothing();
 #ifndef _WIN32
 	test_opener_child();
+	test_late_failure_after_the_time();
+	test_one_watcher();
+	test_shutdown(); /* last: it leaves "sleep 3" children running */
 #else
 	pl_help_open_shutdown(); /* nothing is watched on Windows: returns at once */
 #endif

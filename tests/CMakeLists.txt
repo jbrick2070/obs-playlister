@@ -103,9 +103,10 @@ obs_playlister_add_test(
   "${CMAKE_SOURCE_DIR}/src/obs/help-url.c"
   "${CMAKE_SOURCE_DIR}/src/obs/help-open.c"
 )
+# PL_HELP_TEST_HOOKS: the test-only hooks of help-open.c and help-button.c, never in the plugin
 target_compile_definitions(
   test-help
-  PRIVATE "PL_HELP_VECTORS_FILE=\"${CMAKE_CURRENT_SOURCE_DIR}/vectors/help-lang.tsv\""
+  PRIVATE PL_HELP_TEST_HOOKS "PL_HELP_VECTORS_FILE=\"${CMAKE_CURRENT_SOURCE_DIR}/vectors/help-lang.tsv\""
 )
 if(WIN32)
   target_link_libraries(test-help PRIVATE shell32)
@@ -126,7 +127,13 @@ add_test(
     "-DEXPECTED_SHA256=0000000000000000000000000000000000000000000000000000000000000000" -P
     "${CMAKE_CURRENT_SOURCE_DIR}/check-help-vectors.cmake"
 )
-set_tests_properties(check-help-vectors-catches-a-change PROPERTIES WILL_FAIL TRUE)
+# the mismatch itself must be reported (CMake wraps the message at spaces, so any space may be a line break)
+set(_ws "[ \r\n]+")
+set(
+  _vectors_mismatch
+  "help-lang[.]tsv${_ws}has${_ws}SHA-256${_ws}2cc378cd[0-9a-f]+,${_ws}the${_ws}suite's${_ws}copies${_ws}have${_ws}0000"
+)
+set_tests_properties(check-help-vectors-catches-a-change PROPERTIES PASS_REGULAR_EXPRESSION "${_vectors_mismatch}")
 # The Help rows on a headless libobs: a failure at once, a later failure through the weak source to a Properties
 # rebuild, a source gone by then (a stand-in opener: no browser)
 obs_playlister_add_test(
@@ -136,13 +143,16 @@ obs_playlister_add_test(
   "${CMAKE_SOURCE_DIR}/src/obs/help-url.c"
   "${CMAKE_SOURCE_DIR}/src/obs/help-open.c"
 )
+target_compile_definitions(test-help-button PRIVATE PL_HELP_TEST_HOOKS)
 target_link_libraries(test-help-button PRIVATE plugin-support)
 if(WIN32)
   target_link_libraries(test-help-button PRIVATE shell32)
 else()
   target_link_libraries(test-help-button PRIVATE Threads::Threads)
 endif()
-# Help, its tooltip and the no-browser line say Help as OBS's Help menu does, in all 13 languages; a wrong word fails
+# Help, its tooltip and the no-browser line say Help as OBS's Help menu does, in all 13 languages; a wrong word and a
+# missing text are reported (fixtures/help-label-bad: Italian "Guida", a Dutch file without Help.Tooltip, and German
+# with spaces around "=", which passes)
 add_test(
   NAME check-help-label
   COMMAND
@@ -155,8 +165,9 @@ add_test(
     "${CMAKE_COMMAND}" "-DLOCALE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/help-label-bad" -P
     "${CMAKE_CURRENT_SOURCE_DIR}/check-help-label.cmake"
 )
-set_tests_properties(check-help-label-catches-a-wrong-word PROPERTIES WILL_FAIL TRUE)
-# the Help rows come after the version line, a plain button, a native opener, watchers joined at unload
+set(_help_label_faults "it-IT[.]ini: Help is \"Guida\", OBS says \"Aiuto\"${_ws}nl-NL[.]ini: no Help[.]Tooltip")
+set_tests_properties(check-help-label-catches-a-wrong-word PROPERTIES PASS_REGULAR_EXPRESSION "${_help_label_faults}")
+# the Help rows come after the version line, a plain button, a native opener, the watcher thread joined at unload
 add_test(
   NAME check-help-row
   COMMAND "${CMAKE_COMMAND}" "-DSOURCE_DIR=${CMAKE_SOURCE_DIR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/check-help-row.cmake"

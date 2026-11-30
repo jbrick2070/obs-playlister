@@ -2954,13 +2954,13 @@ static void *mps_create(obs_data_t *settings, obs_source_t *source)
 		mps->kept_size = pack_size((struct pl_size){(uint32_t)saved_width, (uint32_t)saved_height});
 
 	shuffler_init(&mps->shuffler);
-	/* R-UX-24: first, so the error path below always frees a valid Help state */
-	if (!pl_help_button_init(&mps->help, source))
-		goto error;
 
 	/* before any callback that takes them is registered. The list lock holds a valid value before its init, because
-	 * the error path destroys it; the audio queue frees nothing it did not set up. */
+	 * the error path destroys it; the audio queue frees nothing it did not set up; the Help state destroys only what
+	 * it made (R-UX-24). */
 	pthread_mutex_init_value(&mps->mutex);
+	if (!pl_help_button_init(&mps->help, source))
+		goto error;
 	if (pthread_mutex_init(&mps->mutex, NULL) != 0)
 		goto error;
 	/* R-UP-60: the channel count is known from the start, so no chunk is queued with zero planes. OBS changes it

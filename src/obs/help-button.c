@@ -23,31 +23,34 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include <util/dstr.h>
 #include <plugin-support.h>
 
+#ifdef PL_HELP_TEST_HOOKS
 static pl_help_opener_fn g_opener_for_test = NULL;
+static void (*g_rebuild_observer_for_test)(void) = NULL;
 
 void pl_help_button_set_opener_for_test(pl_help_opener_fn opener)
 {
 	g_opener_for_test = opener;
 }
 
-static void (*g_rebuild_observer_for_test)(void) = NULL;
-
 void pl_help_button_set_rebuild_observer_for_test(void (*observer)(void))
 {
 	g_rebuild_observer_for_test = observer;
 }
+#endif
 
 bool pl_help_button_init(struct pl_help_button *b, obs_source_t *source)
 {
 	b->source = source;
 	b->failed_url = NULL;
-	pthread_mutex_init_value(&b->mutex);
-	return pthread_mutex_init(&b->mutex, NULL) == 0;
+	b->mutex_ready = pthread_mutex_init(&b->mutex, NULL) == 0;
+	return b->mutex_ready;
 }
 
 void pl_help_button_free(struct pl_help_button *b)
 {
-	pthread_mutex_destroy(&b->mutex);
+	if (b->mutex_ready)
+		pthread_mutex_destroy(&b->mutex); /* only a mutex that was made */
+	b->mutex_ready = false;
 	bfree(b->failed_url);
 	b->failed_url = NULL;
 }
@@ -107,8 +110,10 @@ static void help_wait_done(void *ctx, bool ok)
 		obs_source_t *source = w->source ? obs_weak_source_get_source(w->source) : NULL;
 		if (source) {
 			set_failed_url(w->button, w->url);
+#ifdef PL_HELP_TEST_HOOKS
 			if (g_rebuild_observer_for_test)
 				g_rebuild_observer_for_test();
+#endif
 			obs_source_update_properties(source);
 			obs_source_release(source);
 		}
@@ -132,7 +137,11 @@ static bool help_clicked(obs_properties_t *props, obs_property_t *property, void
 	bool was_shown = row && obs_property_visible(row);
 	set_failed_url(b, NULL);
 
+#ifdef PL_HELP_TEST_HOOKS
 	pl_help_opener_fn open = g_opener_for_test ? g_opener_for_test : pl_help_open;
+#else
+	pl_help_opener_fn open = pl_help_open;
+#endif
 	switch (open(w->url, help_wait_done, w)) {
 	case PL_HELP_OPEN_FAILED:
 		obs_log(LOG_WARNING, "Help: no web browser opened; the help is at %s", w->url);

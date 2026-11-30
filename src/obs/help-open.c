@@ -52,12 +52,14 @@ enum pl_help_open_result pl_help_open(const char *url, pl_help_wait_fn wait, voi
 	return (INT_PTR)result > 32 ? PL_HELP_OPEN_DONE : PL_HELP_OPEN_FAILED;
 }
 
+void pl_help_open_shutdown(void) {}
+
+#ifdef PL_HELP_TEST_HOOKS
 void pl_help_open_set_success_after_ms(unsigned ms)
 {
 	(void)ms; /* ShellExecuteW answers at once: nothing is watched */
 }
-
-void pl_help_open_shutdown(void) {}
+#endif
 
 #else /* macOS and Linux */
 
@@ -66,7 +68,6 @@ void pl_help_open_shutdown(void) {}
 #include <signal.h>
 #include <spawn.h>
 #include <stdint.h>
-#include <sys/time.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -97,13 +98,35 @@ struct child {
 };
 
 static pthread_mutex_t g_mutex = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t g_wake = PTHREAD_COND_INITIALIZER; /* shutdown wakes the watcher at once */
+static pthread_once_t g_wake_once = PTHREAD_ONCE_INIT;
+static pthread_cond_t g_wake; /* shutdown and new clicks wake the watcher at once; made by init_wake */
 static struct child *g_children;
 static pthread_t g_thread;
 static bool g_thread_running;  /* the watcher is in its loop */
 static bool g_thread_joinable; /* started and not joined yet */
-static bool g_stopping;        /* pl_help_open_shutdown: tell every pending wait "ok", stop */
+static bool g_stopping;        /* pl_help_open_shutdown: tell every pending wait "ok", stop; nothing new starts */
 static unsigned g_success_after_ms = PL_HELP_SUCCESS_AFTER_MS;
+static unsigned g_watchers_started; /* how many watcher threads have been started (the tests read it) */
+
+/* The watcher's timed waits run on the monotonic clock, so a change of the wall clock never stretches them */
+static void init_wake(void)
+{
+#ifdef __APPLE__
+	pthread_cond_init(&g_wake, NULL); /* macOS waits relative to now (pthread_cond_timedwait_relative_np) */
+#else
+	pthread_condattr_t attr;
+	pthread_condattr_init(&attr);
+	pthread_condattr_setclock(&attr, CLOCK_MONOTONIC);
+	pthread_cond_init(&g_wake, &attr);
+	pthread_condattr_destroy(&attr);
+#endif
+}
+
+static pthread_cond_t *wake(void)
+{
+	pthread_once(&g_wake_once, init_wake);
+	return &g_wake;
+}
 
 static uint64_t now_ms(void)
 {
@@ -119,14 +142,19 @@ static void sleep_ms(unsigned ms)
 	}
 }
 
-/* Waits on g_wake (g_mutex held) for at most ms: shutdown's broadcast ends it at once. */
+/* Waits on the wake condition (g_mutex held) for at most ms: a broadcast ends it at once. */
 static void wait_wake(unsigned ms)
 {
-	struct timeval tv;
-	gettimeofday(&tv, NULL); /* pthread_cond_timedwait takes the real-time clock (macOS has no other) */
-	uint64_t ns = (uint64_t)tv.tv_usec * 1000U + (uint64_t)ms * 1000000U;
-	struct timespec deadline = {tv.tv_sec + (time_t)(ns / 1000000000U), (long)(ns % 1000000000U)};
-	pthread_cond_timedwait(&g_wake, &g_mutex, &deadline);
+#ifdef __APPLE__
+	struct timespec rel = {(time_t)(ms / 1000U), (long)(ms % 1000U) * 1000000L};
+	pthread_cond_timedwait_relative_np(wake(), &g_mutex, &rel);
+#else
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	uint64_t ns = (uint64_t)ts.tv_nsec + (uint64_t)ms * 1000000U;
+	struct timespec deadline = {ts.tv_sec + (time_t)(ns / 1000000000U), (long)(ns % 1000000000U)};
+	pthread_cond_timedwait(wake(), &g_mutex, &deadline);
+#endif
 }
 
 /* 1: exited with status 0, or reaped by the system already (child signals ignored: the status is unknown);
@@ -178,7 +206,8 @@ static void *watcher_thread(void *unused)
 			break;
 		bool awaiting = false;
 		struct child **link = &g_children;
-		while (*link) {
+		/* g_stopping is checked on every step: tell() unlocks, and shutdown may begin meanwhile */
+		while (*link && !g_stopping) {
 			struct child *c = *link;
 			int state = poll_child(c->pid);
 			if (state >= 0) {
@@ -202,8 +231,8 @@ static void *watcher_thread(void *unused)
 				awaiting = true;
 			link = &c->next;
 		}
-		if (!g_children)
-			break;
+		if (g_stopping || !g_children)
+			continue; /* to the drain above, or out */
 		wait_wake(awaiting ? POLL_MS : IDLE_POLL_MS);
 	}
 	g_thread_running = false;
@@ -211,32 +240,49 @@ static void *watcher_thread(void *unused)
 	return NULL;
 }
 
-void pl_help_open_set_success_after_ms(unsigned ms)
-{
-	pthread_mutex_lock(&g_mutex);
-	g_success_after_ms = ms;
-	pthread_mutex_unlock(&g_mutex);
-}
-
 void pl_help_open_shutdown(void)
 {
 	pthread_mutex_lock(&g_mutex);
 	g_stopping = true;
-	pthread_cond_broadcast(&g_wake);
+	pthread_cond_broadcast(wake());
 	bool join = g_thread_joinable;
+	pthread_t thread = g_thread;
 	g_thread_joinable = false;
 	pthread_mutex_unlock(&g_mutex);
 	if (join)
-		pthread_join(g_thread, NULL);
+		pthread_join(thread, NULL);
 	pthread_mutex_lock(&g_mutex);
 	g_stopping = false;
 	pthread_mutex_unlock(&g_mutex);
+}
+
+/* The opener had no thread to watch it: give it a moment (it normally hands the page over and exits at once), then
+ * end it, so it is reaped either way and the click never waits long. */
+static enum pl_help_open_result reap_here(pid_t pid)
+{
+	for (unsigned waited = 0U;; waited += POLL_MS) {
+		int state = poll_child(pid);
+		if (state >= 0)
+			return state == 1 ? PL_HELP_OPEN_DONE : PL_HELP_OPEN_FAILED;
+		if (waited >= KILL_AFTER_MS)
+			break; /* polled once more after the last sleep: an opener that just ended is not killed */
+		sleep_ms(POLL_MS);
+	}
+	kill(pid, SIGKILL);
+	while (waitpid(pid, NULL, 0) < 0 && errno == EINTR) {
+	}
+	return PL_HELP_OPEN_FAILED;
 }
 
 enum pl_help_open_result pl_help_open_with(const char *program, const char *url, pl_help_wait_fn wait, void *ctx)
 {
 	if (!program || !url || !url[0])
 		return PL_HELP_OPEN_FAILED;
+	pthread_mutex_lock(&g_mutex);
+	bool stopping = g_stopping;
+	pthread_mutex_unlock(&g_mutex);
+	if (stopping)
+		return PL_HELP_OPEN_FAILED; /* the module is unloading: nothing new is started */
 	struct child *c = calloc(1, sizeof(*c));
 	if (!c)
 		return PL_HELP_OPEN_FAILED;
@@ -252,39 +298,32 @@ enum pl_help_open_result pl_help_open_with(const char *program, const char *url,
 	c->start_ms = now_ms();
 
 	pthread_mutex_lock(&g_mutex);
-	bool watching = g_thread_running;
-	if (!watching) {
-		if (g_thread_joinable) {
-			/* the last watcher found nothing left and is returning: it needs no lock for that */
-			pthread_join(g_thread, NULL);
-			g_thread_joinable = false;
+	bool watching = false;
+	if (!g_stopping) {
+		watching = g_thread_running;
+		if (!watching) {
+			if (g_thread_joinable) {
+				/* the last watcher found nothing left and is returning: it needs no lock for that */
+				pthread_join(g_thread, NULL);
+				g_thread_joinable = false;
+			}
+			watching = pthread_create(&g_thread, NULL, watcher_thread, NULL) == 0;
+			g_thread_running = watching;
+			g_thread_joinable = watching;
+			if (watching)
+				++g_watchers_started;
 		}
-		watching = pthread_create(&g_thread, NULL, watcher_thread, NULL) == 0;
-		g_thread_running = watching;
-		g_thread_joinable = watching;
 	}
 	if (watching) {
 		c->next = g_children;
 		g_children = c;
-		pthread_cond_broadcast(&g_wake);
+		pthread_cond_broadcast(wake());
 	}
 	pthread_mutex_unlock(&g_mutex);
 	if (watching)
 		return PL_HELP_OPEN_WAITING;
-
-	/* no thread to watch in: give the opener a moment (it normally hands the page over and exits at once), then end
-	 * it, so the child is reaped either way and the click never waits long */
 	free(c);
-	for (unsigned waited = 0U; waited < KILL_AFTER_MS; waited += POLL_MS) {
-		int state = poll_child(pid);
-		if (state >= 0)
-			return state == 1 ? PL_HELP_OPEN_DONE : PL_HELP_OPEN_FAILED;
-		sleep_ms(POLL_MS);
-	}
-	kill(pid, SIGKILL);
-	while (waitpid(pid, NULL, 0) < 0 && errno == EINTR) {
-	}
-	return PL_HELP_OPEN_FAILED;
+	return reap_here(pid);
 }
 
 enum pl_help_open_result pl_help_open(const char *url, pl_help_wait_fn wait, void *ctx)
@@ -295,5 +334,30 @@ enum pl_help_open_result pl_help_open(const char *url, pl_help_wait_fn wait, voi
 	return pl_help_open_with("xdg-open", url, wait, ctx);
 #endif
 }
+
+#ifdef PL_HELP_TEST_HOOKS
+void pl_help_open_set_success_after_ms(unsigned ms)
+{
+	pthread_mutex_lock(&g_mutex);
+	g_success_after_ms = ms;
+	pthread_mutex_unlock(&g_mutex);
+}
+
+unsigned pl_help_open_watchers_started_for_test(void)
+{
+	pthread_mutex_lock(&g_mutex);
+	unsigned n = g_watchers_started;
+	pthread_mutex_unlock(&g_mutex);
+	return n;
+}
+
+bool pl_help_open_watcher_running_for_test(void)
+{
+	pthread_mutex_lock(&g_mutex);
+	bool running = g_thread_running;
+	pthread_mutex_unlock(&g_mutex);
+	return running;
+}
+#endif
 
 #endif

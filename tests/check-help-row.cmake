@@ -5,10 +5,11 @@
 # The source's Properties end with the version line, then the Help rows (help-button.c: a plain Help button, since
 # OBS's URL button asks "Open this link?" first, then the hidden HelpNoBrowser row). Help opens the browser natively:
 # ShellExecuteW (success above 32) on Windows; on macOS and Linux posix_spawnp with the environment a loadable module may
-# use, and watcher threads that reap the child and are joined at module unload. test-help-button checks the rows'
+# use, and one watcher thread that reaps the children and is joined at module unload. test-help-button checks the rows'
 # behaviour; this checks how the plugin wires them. Run with -DSOURCE_DIR=<repo>.
 
 file(READ "${SOURCE_DIR}/src/obs/playlister-source.c" _source)
+string(REPLACE "\r" "" _source "${_source}") # a CRLF checkout reads the same
 string(FIND "${_source}" "static obs_properties_t *mps_properties(void *data)\n{" _start)
 if(_start LESS 0)
   message(FATAL_ERROR "help row: mps_properties not found")
@@ -33,6 +34,7 @@ if(NOT _after_count EQUAL 0)
 endif()
 
 file(READ "${SOURCE_DIR}/src/obs/help-button.c" _button)
+string(REPLACE "\r" "" _button "${_button}")
 string(FIND "${_button}" "obs_properties_add_button2(props, PL_HELP_PROPERTY" _b)
 string(FIND "${_button}" "obs_properties_add_text(props, PL_HELP_NO_BROWSER_PROPERTY" _r)
 if(_b LESS 0 OR _r LESS 0 OR NOT _b LESS _r)
@@ -45,6 +47,7 @@ foreach(_file IN ITEMS _source _button)
 endforeach()
 
 file(READ "${SOURCE_DIR}/src/obs/help-open.c" _open)
+string(REPLACE "\r" "" _open "${_open}")
 foreach(
   _needed
   IN
@@ -76,6 +79,7 @@ foreach(
 endforeach()
 
 file(READ "${SOURCE_DIR}/src/plugin-main.c" _main)
+string(REPLACE "\r" "" _main "${_main}")
 string(FIND "${_main}" "void obs_module_unload(void)\n{" _unload)
 if(_unload LESS 0)
   message(FATAL_ERROR "help row: obs_module_unload not found")
@@ -85,6 +89,6 @@ string(FIND "${_unload_body}" "\n}\n" _unload_end)
 string(SUBSTRING "${_unload_body}" 0 ${_unload_end} _unload_body)
 string(FIND "${_unload_body}" "pl_help_open_shutdown();" _shutdown)
 if(_shutdown LESS 0)
-  message(FATAL_ERROR "help row: obs_module_unload must join the Help watchers (pl_help_open_shutdown)")
+  message(FATAL_ERROR "help row: obs_module_unload must join the Help watcher thread (pl_help_open_shutdown)")
 endif()
-message(STATUS "help row: version, Help, HelpNoBrowser, last; native opener; watchers joined at unload")
+message(STATUS "help row: version, Help, HelpNoBrowser, last; native opener; watcher thread joined at unload")
