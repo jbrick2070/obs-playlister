@@ -95,6 +95,13 @@ static volatile long g_late_threads_done;
 static enum pl_help_open_result g_result;
 static char g_opened[512];
 
+static volatile long g_rebuilds_asked;
+
+static void on_rebuild_asked(void)
+{
+	os_atomic_inc_long(&g_rebuilds_asked);
+}
+
 static void on_update_properties(void *data, calldata_t *cd)
 {
 	(void)data;
@@ -167,6 +174,7 @@ int main(void)
 	assert(obs_startup("de-DE", NULL, NULL));
 	obs_register_source(&test_source_info);
 	pl_help_button_set_opener_for_test(stand_in_opener);
+	pl_help_button_set_rebuild_observer_for_test(on_rebuild_asked);
 
 	obs_source_t *source = obs_source_create_private("pl_test_help_source", "help test", NULL);
 	assert(source);
@@ -218,6 +226,7 @@ int main(void)
 	assert(!obs_property_visible(row_of(props)));
 	wait_for(&g_late_threads_done, 2);
 	wait_for(&g_updates, 1);
+	assert(os_atomic_load_long(&g_rebuilds_asked) == 1); /* the observer sees what the signal saw */
 	obs_properties_destroy(props);
 	props = obs_source_properties(source); /* what OBS does on update_properties */
 	assert(obs_property_visible(row_of(props)));
@@ -226,7 +235,8 @@ int main(void)
 	props = obs_source_properties(source); /* reopened: shown once, so hidden now */
 	assert(!obs_property_visible(row_of(props)));
 
-	/* the source is gone before the opener fails: nothing is touched, nothing is rebuilt */
+	/* the source is gone before the opener fails: nothing is touched, nothing is rebuilt. Its signals go with it, so
+	 * the rebuild is watched through the observer, which the button calls before every rebuild it asks for. */
 	help = obs_properties_get(props, PL_HELP_PROPERTY);
 	g_late_delay_ms = 200;
 	assert(!obs_property_button_clicked(help, source));
@@ -234,6 +244,7 @@ int main(void)
 	signal_handler_disconnect(sh, "update_properties", on_update_properties, NULL);
 	obs_source_release(source);
 	wait_for(&g_late_threads_done, 3);
+	assert(os_atomic_load_long(&g_rebuilds_asked) == 1);
 	assert(os_atomic_load_long(&g_updates) == 1);
 
 	/* Properties without a source (OBS's defaults): the rows are there, and a failure shows at once */
@@ -246,6 +257,7 @@ int main(void)
 	obs_properties_destroy(props);
 
 	pl_help_button_set_opener_for_test(NULL);
+	pl_help_button_set_rebuild_observer_for_test(NULL);
 	obs_shutdown();
 	printf("test-help-button: all passed\n");
 	return 0;

@@ -19,7 +19,8 @@ None of it has been tested by hand in a live OBS yet (TESTING.md).
   opens Playlister's page of Fadester Help in the language OBS runs in (English if Fadester Help isn't in that
   language), on Windows, macOS and Linux, without OBS's "Open this link?" question. If no browser opens (also when
   `open` or `xdg-open` starts and then fails), a line under the button gives the address once, and the OBS log has it
-  too. An opener still running after 10 seconds counts as opened, and OBS waits for no Help opener when it unloads
+  too. An opener still running after 10 seconds counts as opened (a failure it reports after that is not shown), one
+  thread watches every opener however often Help is clicked, and OBS waits for no Help opener when it unloads
   Playlister. New texts `Help`, `Help.Tooltip` and `HelpNoBrowser` in all 13 languages, with OBS's own word for Help
   (as its Help menu: Italian *Aiuto*, Dutch *Hulp*).
 - `tests/vectors/help-lang.tsv`, the Fadester suite's shared language vectors (the same file in streamdeck-fadester and

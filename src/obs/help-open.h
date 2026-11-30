@@ -20,11 +20,12 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 
 /* Opens a web page in the default browser in one click, without Qt and without OBS's "Open this link?" question
  * (design v2 A6). Windows: ShellExecuteW, whose answer is known at once. macOS: "open"; Linux: "xdg-open" (a Flatpak
- * OBS forwards it through the portal), started with posix_spawnp. Their answer comes when they exit, so a watcher
- * thread polls the child (waitpid with WNOHANG): it is reaped when it ends, no zombie is left, and OBS's child-signal
- * handling is never touched. An opener still running after PL_HELP_SUCCESS_AFTER_MS (an xdg-open that runs the
- * browser itself) counts as opened. The watchers are joinable: pl_help_open_shutdown, at module unload, joins every
- * one, so none runs this module's code after it is gone. */
+ * OBS forwards it through the portal), started with posix_spawnp. Their answer comes when they exit, so one watcher
+ * thread (shared by every click: repeated clicks never add threads) polls the children with waitpid(WNOHANG): each is
+ * reaped when it ends, no zombie is left, and OBS's child-signal handling is never touched. An opener still running
+ * after PL_HELP_SUCCESS_AFTER_MS (an xdg-open that runs the browser itself) counts as opened, and a failure it reports
+ * after that is not shown; from then on it is only polled once a second, to be reaped. The watcher ends when no child
+ * is left, and pl_help_open_shutdown, at module unload, joins it, so it never runs this module's code after unload. */
 
 #include <stdbool.h>
 

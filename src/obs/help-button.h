@@ -57,6 +57,9 @@ void pl_help_button_add(obs_properties_t *props, struct pl_help_button *b);
 /* The tests: the opener the button calls (pl_help_open when NULL). */
 typedef enum pl_help_open_result (*pl_help_opener_fn)(const char *url, pl_help_wait_fn wait, void *ctx);
 void pl_help_button_set_opener_for_test(pl_help_opener_fn opener);
+/* The tests: called just before the button asks OBS to rebuild a source's Properties (a later failure, the source still
+ * there), so a test can tell "not asked" even after the source and its signals are gone. NULL: none. */
+void pl_help_button_set_rebuild_observer_for_test(void (*observer)(void));
 
 #ifdef __cplusplus
 }

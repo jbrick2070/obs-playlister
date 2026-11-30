@@ -15,7 +15,7 @@ set(
   "it-IT|Aiuto|Aiuto|Aiuto"
   "ja-JP|ヘルプ|ヘルプ|ヘルプ"
   "ko-KR|도움말|도움말|도움말"
-  "nl-NL|Hulp|Hulp|hulp"
+  "nl-NL|Hulp|Hulp|Hulp"
   "pt-BR|Ajuda|Ajuda|ajuda"
   "ru-RU|Справка|справку|Справка"
   "tr-TR|Yardım|Yardım|Yardım"

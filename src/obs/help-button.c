@@ -30,6 +30,13 @@ void pl_help_button_set_opener_for_test(pl_help_opener_fn opener)
 	g_opener_for_test = opener;
 }
 
+static void (*g_rebuild_observer_for_test)(void) = NULL;
+
+void pl_help_button_set_rebuild_observer_for_test(void (*observer)(void))
+{
+	g_rebuild_observer_for_test = observer;
+}
+
 bool pl_help_button_init(struct pl_help_button *b, obs_source_t *source)
 {
 	b->source = source;
@@ -100,6 +107,8 @@ static void help_wait_done(void *ctx, bool ok)
 		obs_source_t *source = w->source ? obs_weak_source_get_source(w->source) : NULL;
 		if (source) {
 			set_failed_url(w->button, w->url);
+			if (g_rebuild_observer_for_test)
+				g_rebuild_observer_for_test();
 			obs_source_update_properties(source);
 			obs_source_release(source);
 		}

@@ -63,10 +63,10 @@ void pl_help_open_shutdown(void) {}
 
 #include <errno.h>
 #include <pthread.h>
-#include <stdatomic.h>
 #include <signal.h>
 #include <spawn.h>
 #include <stdint.h>
+#include <sys/time.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -80,30 +80,53 @@ extern char **environ;
 #define PL_ENVIRON environ
 #endif
 
-#define POLL_MS 20U
+#define POLL_MS 20U        /* while an opener's answer is awaited */
+#define IDLE_POLL_MS 1000U /* once every opener has answered (or counts as opened): only reaping is left */
 #define KILL_AFTER_MS 200U /* no thread to watch in: how long the click may wait before the opener is ended */
 
-/* One opener being watched. The watcher threads are joinable and kept in a list, so pl_help_open_shutdown can join
- * every one before the module goes away (no thread is left running this file's code after unload). */
-struct watch {
+/* One opener being watched. A single watcher thread watches them all, so repeated clicks never add threads; it ends
+ * when none is left and starts again with the next click. pl_help_open_shutdown joins it before the module goes away,
+ * so no thread runs this file's code after unload. Everything here is under g_mutex. */
+struct child {
 	pid_t pid;
 	pl_help_wait_fn wait;
 	void *ctx;
-	pthread_t thread;
-	atomic_bool finished; /* the thread has returned from everything it calls; joining it does not wait */
-	struct watch *next;
+	bool told;         /* wait has been called */
+	uint64_t start_ms; /* when it was started (monotonic) */
+	struct child *next;
 };
 
 static pthread_mutex_t g_mutex = PTHREAD_MUTEX_INITIALIZER;
-static struct watch *g_watches; /* under g_mutex */
-static atomic_bool g_stopping;  /* pl_help_open_shutdown: stop watching, report, return */
-static atomic_uint g_success_after_ms = PL_HELP_SUCCESS_AFTER_MS;
+static pthread_cond_t g_wake = PTHREAD_COND_INITIALIZER; /* shutdown wakes the watcher at once */
+static struct child *g_children;
+static pthread_t g_thread;
+static bool g_thread_running;  /* the watcher is in its loop */
+static bool g_thread_joinable; /* started and not joined yet */
+static bool g_stopping;        /* pl_help_open_shutdown: tell every pending wait "ok", stop */
+static unsigned g_success_after_ms = PL_HELP_SUCCESS_AFTER_MS;
+
+static uint64_t now_ms(void)
+{
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (uint64_t)ts.tv_sec * 1000U + (uint64_t)ts.tv_nsec / 1000000U;
+}
 
 static void sleep_ms(unsigned ms)
 {
 	struct timespec ts = {(time_t)(ms / 1000U), (long)(ms % 1000U) * 1000000L};
 	while (nanosleep(&ts, &ts) != 0 && errno == EINTR) {
 	}
+}
+
+/* Waits on g_wake (g_mutex held) for at most ms: shutdown's broadcast ends it at once. */
+static void wait_wake(unsigned ms)
+{
+	struct timeval tv;
+	gettimeofday(&tv, NULL); /* pthread_cond_timedwait takes the real-time clock (macOS has no other) */
+	uint64_t ns = (uint64_t)tv.tv_usec * 1000U + (uint64_t)ms * 1000000U;
+	struct timespec deadline = {tv.tv_sec + (time_t)(ns / 1000000000U), (long)(ns % 1000000000U)};
+	pthread_cond_timedwait(&g_wake, &g_mutex, &deadline);
 }
 
 /* 1: exited with status 0, or reaped by the system already (child signals ignored: the status is unknown);
@@ -122,67 +145,91 @@ static int poll_child(pid_t pid)
 	return WIFEXITED(status) && WEXITSTATUS(status) == 0 ? 1 : 0;
 }
 
-static void *watch_thread(void *data)
+/* Calls c's wait (without g_mutex: the caller's code runs unlocked) unless it was called already. */
+static void tell(struct child *c, bool ok)
 {
-	struct watch *w = data;
-	bool told = false;
-	unsigned waited = 0U;
-	for (;;) {
-		int state = poll_child(w->pid);
-		if (state >= 0) {
-			if (!told && w->wait)
-				w->wait(w->ctx, state == 1);
-			told = true;
-			break;
-		}
-		if (!told && waited >= atomic_load(&g_success_after_ms)) {
-			/* an xdg-open that runs the browser itself stays alive: still running this long counts as opened.
-			 * The child is still watched, so it is reaped when it ends. */
-			if (w->wait)
-				w->wait(w->ctx, true);
-			told = true;
-		}
-		if (atomic_load(&g_stopping)) {
-			/* the module is going away: no failure can be shown any more. A child still running is left to
-			 * itself (it may be the browser); it is never ended here. */
-			if (!told && w->wait)
-				w->wait(w->ctx, true);
-			break;
-		}
-		sleep_ms(POLL_MS);
-		waited += POLL_MS;
+	if (c->told)
+		return;
+	c->told = true;
+	if (c->wait) {
+		pthread_mutex_unlock(&g_mutex);
+		c->wait(c->ctx, ok);
+		pthread_mutex_lock(&g_mutex);
 	}
-	atomic_store(&w->finished, true);
-	return NULL;
 }
 
-/* Joins and frees the watchers that have finished (all of them when every one is to go). Under g_mutex. */
-static void join_watches(bool all)
+static void *watcher_thread(void *unused)
 {
-	struct watch **link = &g_watches;
-	while (*link) {
-		struct watch *w = *link;
-		if (all || atomic_load(&w->finished)) {
-			pthread_join(w->thread, NULL);
-			*link = w->next;
-			free(w);
-		} else {
-			link = &w->next;
+	(void)unused;
+	pthread_mutex_lock(&g_mutex);
+	for (;;) {
+		if (g_stopping) {
+			/* the module is going away: no failure can be shown any more. A child still running is left to
+			 * itself (it may be the browser); it is never ended here. */
+			while (g_children) {
+				struct child *c = g_children;
+				g_children = c->next; /* off the list first: tell() unlocks */
+				tell(c, true);
+				free(c);
+			}
+			break;
 		}
+		if (!g_children)
+			break;
+		bool awaiting = false;
+		struct child **link = &g_children;
+		while (*link) {
+			struct child *c = *link;
+			int state = poll_child(c->pid);
+			if (state >= 0) {
+				*link = c->next; /* reaped: off the list, then told */
+				tell(c, state == 1);
+				free(c);
+				link = &g_children; /* the list may have grown while unlocked: walk it again */
+				awaiting = false;
+				continue;
+			}
+			if (!c->told && now_ms() - c->start_ms >= g_success_after_ms) {
+				/* an xdg-open that runs the browser itself stays alive: still running this long counts as
+				 * opened, so a failure it reports later is not shown (by design: after 10 s the person has
+				 * either seen the page or left). It stays on the list to be reaped when it ends. */
+				tell(c, true);
+				link = &g_children;
+				awaiting = false;
+				continue;
+			}
+			if (!c->told)
+				awaiting = true;
+			link = &c->next;
+		}
+		if (!g_children)
+			break;
+		wait_wake(awaiting ? POLL_MS : IDLE_POLL_MS);
 	}
+	g_thread_running = false;
+	pthread_mutex_unlock(&g_mutex);
+	return NULL;
 }
 
 void pl_help_open_set_success_after_ms(unsigned ms)
 {
-	atomic_store(&g_success_after_ms, ms);
+	pthread_mutex_lock(&g_mutex);
+	g_success_after_ms = ms;
+	pthread_mutex_unlock(&g_mutex);
 }
 
 void pl_help_open_shutdown(void)
 {
 	pthread_mutex_lock(&g_mutex);
-	atomic_store(&g_stopping, true);
-	join_watches(true); /* each watcher sees g_stopping within POLL_MS */
-	atomic_store(&g_stopping, false);
+	g_stopping = true;
+	pthread_cond_broadcast(&g_wake);
+	bool join = g_thread_joinable;
+	g_thread_joinable = false;
+	pthread_mutex_unlock(&g_mutex);
+	if (join)
+		pthread_join(g_thread, NULL);
+	pthread_mutex_lock(&g_mutex);
+	g_stopping = false;
 	pthread_mutex_unlock(&g_mutex);
 }
 
@@ -190,33 +237,44 @@ enum pl_help_open_result pl_help_open_with(const char *program, const char *url,
 {
 	if (!program || !url || !url[0])
 		return PL_HELP_OPEN_FAILED;
-	struct watch *w = calloc(1, sizeof(*w));
-	if (!w)
+	struct child *c = calloc(1, sizeof(*c));
+	if (!c)
 		return PL_HELP_OPEN_FAILED;
 	char *argv[] = {(char *)program, (char *)url, NULL};
 	pid_t pid = 0;
 	if (posix_spawnp(&pid, program, NULL, NULL, argv, PL_ENVIRON) != 0) {
-		free(w);
+		free(c);
 		return PL_HELP_OPEN_FAILED;
 	}
-	w->pid = pid;
-	w->wait = wait;
-	w->ctx = ctx;
+	c->pid = pid;
+	c->wait = wait;
+	c->ctx = ctx;
+	c->start_ms = now_ms();
 
 	pthread_mutex_lock(&g_mutex);
-	join_watches(false); /* the finished ones from earlier clicks */
-	bool started = pthread_create(&w->thread, NULL, watch_thread, w) == 0;
-	if (started) {
-		w->next = g_watches;
-		g_watches = w;
+	bool watching = g_thread_running;
+	if (!watching) {
+		if (g_thread_joinable) {
+			/* the last watcher found nothing left and is returning: it needs no lock for that */
+			pthread_join(g_thread, NULL);
+			g_thread_joinable = false;
+		}
+		watching = pthread_create(&g_thread, NULL, watcher_thread, NULL) == 0;
+		g_thread_running = watching;
+		g_thread_joinable = watching;
+	}
+	if (watching) {
+		c->next = g_children;
+		g_children = c;
+		pthread_cond_broadcast(&g_wake);
 	}
 	pthread_mutex_unlock(&g_mutex);
-	if (started)
+	if (watching)
 		return PL_HELP_OPEN_WAITING;
 
 	/* no thread to watch in: give the opener a moment (it normally hands the page over and exits at once), then end
 	 * it, so the child is reaped either way and the click never waits long */
-	free(w);
+	free(c);
 	for (unsigned waited = 0U; waited < KILL_AFTER_MS; waited += POLL_MS) {
 		int state = poll_child(pid);
 		if (state >= 0)
