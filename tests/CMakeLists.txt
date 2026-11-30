@@ -125,8 +125,8 @@ add_test(
   NAME check-help-vectors-catches-a-change
   COMMAND
     "${CMAKE_COMMAND}" "-DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/check-help-vectors.cmake"
-    "-DSCRIPT_ARGS=-DVECTORS_FILE=${CMAKE_CURRENT_SOURCE_DIR}/vectors/help-lang.tsv|-DEXPECTED_SHA256=0000000000000000000000000000000000000000000000000000000000000000"
-    "-DEXPECT=help-lang.tsv has SHA-256 2cc378cd|the suite's copies have 0000" -P
+    "-DSCRIPT_ARGS=-DVECTORS_FILE=${CMAKE_CURRENT_SOURCE_DIR}/vectors/help-lang.tsv|||-DEXPECTED_SHA256=0000000000000000000000000000000000000000000000000000000000000000"
+    "-DEXPECT=help-lang.tsv has SHA-256 2cc378cd|||the suite's copies have 0000" -P
     "${CMAKE_CURRENT_SOURCE_DIR}/expect-failure.cmake"
 )
 # The Help rows on a headless libobs: a failure at once, a later failure through the weak source to a Properties
@@ -160,7 +160,7 @@ add_test(
   COMMAND
     "${CMAKE_COMMAND}" "-DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/check-help-label.cmake"
     "-DSCRIPT_ARGS=-DLOCALE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/help-label-bad"
-    "-DEXPECT=it-IT.ini: Help is \"Guida\", OBS says \"Aiuto\"|nl-NL.ini: no Help.Tooltip" "-DFORBID=de-DE.ini" -P
+    "-DEXPECT=it-IT.ini: Help is \"Guida\", OBS says \"Aiuto\"|||nl-NL.ini: no Help.Tooltip" "-DFORBID=de-DE.ini" -P
     "${CMAKE_CURRENT_SOURCE_DIR}/expect-failure.cmake"
 )
 # the Help rows come after the version line, a plain button, a native opener, the watcher thread joined at unload
