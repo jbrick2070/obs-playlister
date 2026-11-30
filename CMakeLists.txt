@@ -17,8 +17,9 @@ add_library(${CMAKE_PROJECT_NAME} MODULE)
 find_package(libobs REQUIRED)
 target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE OBS::libobs)
 if(WIN32)
-  # remote lists are fetched with WinHTTP, part of Windows: no new DLLs ship (R-REM-5)
-  target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE winhttp)
+  # remote lists are fetched with WinHTTP, part of Windows: no new DLLs ship (R-REM-5); Help opens the browser with
+  # ShellExecuteW (shell32, also part of Windows)
+  target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE winhttp shell32)
 else()
   # remote lists are fetched with the system libcurl, which OBS itself links on Linux (R-LNX-6) and which every Mac has
   # in /usr/lib (R-MAC-1): no new libraries ship
@@ -60,6 +61,10 @@ target_sources(
     src/obs/playlister-source.h
     src/obs/vendor.h
     src/obs/vendor.c
+    src/obs/help-url.h
+    src/obs/help-url.c
+    src/obs/help-open.h
+    src/obs/help-open.c
     src/obs/playlister-source.c
     src/obs/player.h
     src/obs/player.c

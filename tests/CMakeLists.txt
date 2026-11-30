@@ -95,6 +95,45 @@ obs_playlister_add_test(test-standstill test-standstill.c "${_core}/standstill.c
 obs_playlister_add_test(test-url test-url.c "${_core}/url.c")
 # User-visible text by locale key, with English when no locale is loaded, and placeholders (R-I18N-1, R-I18N-2)
 obs_playlister_add_test(test-text test-text.c "${_core}/text.c")
+# The Help button (design v2 A6): the suite's shared language vectors, the page URL, and on macOS and Linux the
+# opener's child (a later failure is reported, every child is reaped). It never opens a browser.
+obs_playlister_add_test(
+  test-help
+  test-help.c
+  "${CMAKE_SOURCE_DIR}/src/obs/help-url.c"
+  "${CMAKE_SOURCE_DIR}/src/obs/help-open.c"
+)
+target_compile_definitions(
+  test-help
+  PRIVATE "PL_HELP_VECTORS_FILE=\"${CMAKE_CURRENT_SOURCE_DIR}/vectors/help-lang.tsv\""
+)
+if(WIN32)
+  target_link_libraries(test-help PRIVATE shell32)
+else()
+  target_link_libraries(test-help PRIVATE Threads::Threads)
+endif()
+# the vector file is the suite's shared copy (its SHA-256), and a changed copy is caught
+add_test(
+  NAME check-help-vectors
+  COMMAND
+    "${CMAKE_COMMAND}" "-DVECTORS_FILE=${CMAKE_CURRENT_SOURCE_DIR}/vectors/help-lang.tsv" -P
+    "${CMAKE_CURRENT_SOURCE_DIR}/check-help-vectors.cmake"
+)
+add_test(
+  NAME check-help-vectors-catches-a-change
+  COMMAND
+    "${CMAKE_COMMAND}" "-DVECTORS_FILE=${CMAKE_CURRENT_SOURCE_DIR}/vectors/help-lang.tsv"
+    "-DEXPECTED_SHA256=0000000000000000000000000000000000000000000000000000000000000000" -P
+    "${CMAKE_CURRENT_SOURCE_DIR}/check-help-vectors.cmake"
+)
+set_tests_properties(check-help-vectors-catches-a-change PROPERTIES WILL_FAIL TRUE)
+# the Help button is the row after the version line, a plain button, with a native opener on all three systems
+add_test(
+  NAME check-help-row
+  COMMAND
+    "${CMAKE_COMMAND}" "-DSOURCE_FILE=${CMAKE_SOURCE_DIR}/src/obs/playlister-source.c"
+    "-DOPEN_FILE=${CMAKE_SOURCE_DIR}/src/obs/help-open.c" -P "${CMAKE_CURRENT_SOURCE_DIR}/check-help-row.cmake"
+)
 set(
   _list_parse
   "${_core}/list-parse.c"

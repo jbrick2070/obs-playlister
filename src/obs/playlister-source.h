@@ -120,6 +120,9 @@ struct media_playlist_source {
 	bool use_hw_decoding;
 	bool close_when_inactive;
 	pthread_mutex_t mutex;
+	/* the help address when the last Help click opened no browser (design v2 A6), else NULL; under mutex. The
+	 * Properties built while it is set show it in the HelpNoBrowser row. */
+	char *help_failed_url;
 	DARRAY(struct media_file_data) files;
 	struct media_file_data *current_media; // only for file/folder in the list
 	struct media_file_data *actual_media;  // for both files and folder items
