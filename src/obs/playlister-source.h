@@ -121,6 +121,7 @@ struct media_playlist_source {
 	bool use_hw_decoding;
 	bool close_when_inactive;
 	pthread_mutex_t mutex;
+	bool mutex_ready;           /* mutex was made: mps_destroy destroys it only then */
 	struct pl_help_button help; /* the Help rows of Properties (R-UX-24) */
 	DARRAY(struct media_file_data) files;
 	struct media_file_data *current_media; // only for file/folder in the list

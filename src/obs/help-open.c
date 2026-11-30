@@ -106,7 +106,9 @@ static bool g_thread_running;  /* the watcher is in its loop */
 static bool g_thread_joinable; /* started and not joined yet */
 static bool g_stopping;        /* pl_help_open_shutdown: tell every pending wait "ok", stop; nothing new starts */
 static unsigned g_success_after_ms = PL_HELP_SUCCESS_AFTER_MS;
+#ifdef PL_HELP_TEST_HOOKS
 static unsigned g_watchers_started; /* how many watcher threads have been started (the tests read it) */
+#endif
 
 /* The watcher's timed waits run on the monotonic clock, so a change of the wall clock never stretches them */
 static void init_wake(void)
@@ -310,8 +312,10 @@ enum pl_help_open_result pl_help_open_with(const char *program, const char *url,
 			watching = pthread_create(&g_thread, NULL, watcher_thread, NULL) == 0;
 			g_thread_running = watching;
 			g_thread_joinable = watching;
+#ifdef PL_HELP_TEST_HOOKS
 			if (watching)
 				++g_watchers_started;
+#endif
 		}
 	}
 	if (watching) {

@@ -2799,7 +2799,8 @@ static void mps_destroy(void *data)
 	for (size_t i = 0; i < mps->missing_paths.num; i++)
 		bfree(mps->missing_paths.array[i]);
 	da_free(mps->missing_paths);
-	pthread_mutex_destroy(&mps->mutex);
+	if (mps->mutex_ready)
+		pthread_mutex_destroy(&mps->mutex); /* not one whose init failed */
 	pl_help_button_free(&mps->help);
 	bfree(mps->current_item_key);
 	bfree(mps->now_next_told);
@@ -2961,7 +2962,8 @@ static void *mps_create(obs_data_t *settings, obs_source_t *source)
 	pthread_mutex_init_value(&mps->mutex);
 	if (!pl_help_button_init(&mps->help, source))
 		goto error;
-	if (pthread_mutex_init(&mps->mutex, NULL) != 0)
+	mps->mutex_ready = pthread_mutex_init(&mps->mutex, NULL) == 0;
+	if (!mps->mutex_ready)
 		goto error;
 	/* R-UP-60: the channel count is known from the start, so no chunk is queued with zero planes. OBS changes it
 	 * only on a restart, and creates sources only once its audio output exists. */

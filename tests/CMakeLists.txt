@@ -120,20 +120,15 @@ add_test(
     "${CMAKE_COMMAND}" "-DVECTORS_FILE=${CMAKE_CURRENT_SOURCE_DIR}/vectors/help-lang.tsv" -P
     "${CMAKE_CURRENT_SOURCE_DIR}/check-help-vectors.cmake"
 )
+# a changed copy fails with a non-zero exit and the mismatch itself reported (expect-failure.cmake)
 add_test(
   NAME check-help-vectors-catches-a-change
   COMMAND
-    "${CMAKE_COMMAND}" "-DVECTORS_FILE=${CMAKE_CURRENT_SOURCE_DIR}/vectors/help-lang.tsv"
-    "-DEXPECTED_SHA256=0000000000000000000000000000000000000000000000000000000000000000" -P
-    "${CMAKE_CURRENT_SOURCE_DIR}/check-help-vectors.cmake"
+    "${CMAKE_COMMAND}" "-DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/check-help-vectors.cmake"
+    "-DSCRIPT_ARGS=-DVECTORS_FILE=${CMAKE_CURRENT_SOURCE_DIR}/vectors/help-lang.tsv|-DEXPECTED_SHA256=0000000000000000000000000000000000000000000000000000000000000000"
+    "-DEXPECT=help-lang.tsv has SHA-256 2cc378cd|the suite's copies have 0000" -P
+    "${CMAKE_CURRENT_SOURCE_DIR}/expect-failure.cmake"
 )
-# the mismatch itself must be reported (CMake wraps the message at spaces, so any space may be a line break)
-set(_ws "[ \r\n]+")
-set(
-  _vectors_mismatch
-  "help-lang[.]tsv${_ws}has${_ws}SHA-256${_ws}2cc378cd[0-9a-f]+,${_ws}the${_ws}suite's${_ws}copies${_ws}have${_ws}0000"
-)
-set_tests_properties(check-help-vectors-catches-a-change PROPERTIES PASS_REGULAR_EXPRESSION "${_vectors_mismatch}")
 # The Help rows on a headless libobs: a failure at once, a later failure through the weak source to a Properties
 # rebuild, a source gone by then (a stand-in opener: no browser)
 obs_playlister_add_test(
@@ -159,14 +154,15 @@ add_test(
     "${CMAKE_COMMAND}" "-DLOCALE_DIR=${CMAKE_SOURCE_DIR}/data/locale" -P
     "${CMAKE_CURRENT_SOURCE_DIR}/check-help-label.cmake"
 )
+# a non-zero exit, both faults reported in any order, and nothing about the German file (expect-failure.cmake)
 add_test(
   NAME check-help-label-catches-a-wrong-word
   COMMAND
-    "${CMAKE_COMMAND}" "-DLOCALE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/help-label-bad" -P
-    "${CMAKE_CURRENT_SOURCE_DIR}/check-help-label.cmake"
+    "${CMAKE_COMMAND}" "-DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/check-help-label.cmake"
+    "-DSCRIPT_ARGS=-DLOCALE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/help-label-bad"
+    "-DEXPECT=it-IT.ini: Help is \"Guida\", OBS says \"Aiuto\"|nl-NL.ini: no Help.Tooltip" "-DFORBID=de-DE.ini" -P
+    "${CMAKE_CURRENT_SOURCE_DIR}/expect-failure.cmake"
 )
-set(_help_label_faults "it-IT[.]ini: Help is \"Guida\", OBS says \"Aiuto\"${_ws}nl-NL[.]ini: no Help[.]Tooltip")
-set_tests_properties(check-help-label-catches-a-wrong-word PROPERTIES PASS_REGULAR_EXPRESSION "${_help_label_faults}")
 # the Help rows come after the version line, a plain button, a native opener, the watcher thread joined at unload
 add_test(
   NAME check-help-row
