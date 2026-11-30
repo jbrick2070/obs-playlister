@@ -10,8 +10,24 @@ version numbers are the ones in `buildspec.json`.
 
 Fadester 1.6.0: easier to start, easier to understand. Setup, the apps and the help now walk you from install to your
 first fade, whatever controller you use, or none, with Help one click away in 13 languages, and every label matching
-what OBS shows. Playlister moves to 1.6.0 with the rest of the Fadester suite; the plugin itself is unchanged since
-1.5.1. None of it has been tested by hand in a live OBS yet (TESTING.md).
+what OBS shows. Playlister moves to 1.6.0 with the rest of the Fadester suite, and its Properties get a Help button.
+None of it has been tested by hand in a live OBS yet (TESTING.md).
+
+### Added
+
+- Help, one click away (R-UX-24): under the version line at the bottom of the source's Properties, a **Help** button
+  opens Playlister's page of Fadester Help in the language OBS runs in (English if Fadester Help isn't in that
+  language), on Windows, macOS and Linux, without OBS's "Open this link?" question. If no browser opens (also when
+  `open` or `xdg-open` starts and then fails), a line under the button gives the address once, and the OBS log has it
+  too. An opener still running after 10 seconds counts as opened (a failure it reports after that is not shown), one
+  thread watches every opener however often Help is clicked, and OBS waits for no Help opener when it unloads
+  Playlister. New texts `Help`, `Help.Tooltip` and `HelpNoBrowser` in all 13 languages, with OBS's own word for Help
+  (as its Help menu: Italian *Aiuto*, Dutch *Hulp*).
+- `tests/vectors/help-lang.tsv`, the Fadester suite's shared language vectors (the same file in streamdeck-fadester and
+  midi-fadester, checked by its SHA-256), and the tests `test-help` (vectors, page URL, the opener's child reported
+  and reaped on macOS and Linux, the 10-second rule, unload), `test-help-button` (the rows on a headless libobs: a
+  failure at once, a later failure rebuilding Properties through the source's weak reference), `check-help-label`
+  (Help in OBS's words) and `check-help-row`.
 
 ### Changed
 

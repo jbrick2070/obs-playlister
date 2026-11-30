@@ -24,6 +24,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include "core/random.h"
 #include "core/text.h"
 #include "obs/vendor.h"
+#include "obs/help-open.h"
 #include "providers/provider.h"
 
 #ifdef TEST_SHUFFLER
@@ -115,6 +116,8 @@ void obs_module_post_load(void)
 void obs_module_unload(void)
 {
 	pl_vendor_unload();
+	/* R-UX-24: the thread watching Help openers (macOS, Linux) is joined, so it never runs this module's code after it */
+	pl_help_open_shutdown();
 	/* both done already in obs_module_free_locale, which OBS calls first; again here so the unload does not depend
 	 * on that order. After it a provider retired late is joined by its caller (pl_provider_reaper_shutdown). */
 	pl_provider_reaper_shutdown();

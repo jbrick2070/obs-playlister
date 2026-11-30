@@ -95,6 +95,84 @@ obs_playlister_add_test(test-standstill test-standstill.c "${_core}/standstill.c
 obs_playlister_add_test(test-url test-url.c "${_core}/url.c")
 # User-visible text by locale key, with English when no locale is loaded, and placeholders (R-I18N-1, R-I18N-2)
 obs_playlister_add_test(test-text test-text.c "${_core}/text.c")
+# The Help button (design v2 A6): the suite's shared language vectors, the page URL, and on macOS and Linux the
+# opener's child (a later failure is reported, every child is reaped). It never opens a browser.
+obs_playlister_add_test(
+  test-help
+  test-help.c
+  "${CMAKE_SOURCE_DIR}/src/obs/help-url.c"
+  "${CMAKE_SOURCE_DIR}/src/obs/help-open.c"
+)
+# PL_HELP_TEST_HOOKS: the test-only hooks of help-open.c and help-button.c, never in the plugin
+target_compile_definitions(
+  test-help
+  PRIVATE PL_HELP_TEST_HOOKS "PL_HELP_VECTORS_FILE=\"${CMAKE_CURRENT_SOURCE_DIR}/vectors/help-lang.tsv\""
+)
+if(WIN32)
+  target_link_libraries(test-help PRIVATE shell32)
+else()
+  target_link_libraries(test-help PRIVATE Threads::Threads)
+endif()
+# the vector file is the suite's shared copy (its SHA-256), and a changed copy is caught
+add_test(
+  NAME check-help-vectors
+  COMMAND
+    "${CMAKE_COMMAND}" "-DVECTORS_FILE=${CMAKE_CURRENT_SOURCE_DIR}/vectors/help-lang.tsv" -P
+    "${CMAKE_CURRENT_SOURCE_DIR}/check-help-vectors.cmake"
+)
+# a changed copy fails with a non-zero exit and the mismatch itself reported (expect-failure.cmake)
+add_test(
+  NAME check-help-vectors-catches-a-change
+  COMMAND
+    "${CMAKE_COMMAND}" "-DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/check-help-vectors.cmake"
+    "-DSCRIPT_ARGS=-DVECTORS_FILE=${CMAKE_CURRENT_SOURCE_DIR}/vectors/help-lang.tsv|||-DEXPECTED_SHA256=0000000000000000000000000000000000000000000000000000000000000000"
+    "-DEXPECT=help-lang.tsv has SHA-256 2cc378cd|||the suite's copies have 0000" -P
+    "${CMAKE_CURRENT_SOURCE_DIR}/expect-failure.cmake"
+)
+# The Help rows on a headless libobs: a failure at once, a later failure through the weak source to a Properties
+# rebuild, a source gone by then (a stand-in opener: no browser)
+obs_playlister_add_test(
+  test-help-button
+  test-help-button.c
+  "${CMAKE_SOURCE_DIR}/src/obs/help-button.c"
+  "${CMAKE_SOURCE_DIR}/src/obs/help-url.c"
+  "${CMAKE_SOURCE_DIR}/src/obs/help-open.c"
+)
+target_compile_definitions(test-help-button PRIVATE PL_HELP_TEST_HOOKS)
+target_link_libraries(test-help-button PRIVATE plugin-support)
+if(WIN32)
+  target_link_libraries(test-help-button PRIVATE shell32)
+else()
+  target_link_libraries(test-help-button PRIVATE Threads::Threads)
+endif()
+# libobs on Linux needs an X display to start (its hotkeys open one, obs-nix-x11.c): without one the test reports
+# itself skipped (exit 77), which it does only when obs_startup fails on Linux; on Windows and macOS it always runs
+if(NOT WIN32 AND NOT OS_MACOS)
+  set_tests_properties(test-help-button PROPERTIES SKIP_RETURN_CODE 77)
+endif()
+# Help, its tooltip and the no-browser line say Help as OBS's Help menu does, in all 13 languages; a wrong word and a
+# missing text are reported (fixtures/help-label-bad: Italian "Guida", a Dutch file without Help.Tooltip, and German
+# with spaces around "=", which passes)
+add_test(
+  NAME check-help-label
+  COMMAND
+    "${CMAKE_COMMAND}" "-DLOCALE_DIR=${CMAKE_SOURCE_DIR}/data/locale" -P
+    "${CMAKE_CURRENT_SOURCE_DIR}/check-help-label.cmake"
+)
+# a non-zero exit, both faults reported in any order, and nothing about the German file (expect-failure.cmake)
+add_test(
+  NAME check-help-label-catches-a-wrong-word
+  COMMAND
+    "${CMAKE_COMMAND}" "-DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/check-help-label.cmake"
+    "-DSCRIPT_ARGS=-DLOCALE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/help-label-bad"
+    "-DEXPECT=it-IT.ini: Help is \"Guida\", OBS says \"Aiuto\"|||nl-NL.ini: no Help.Tooltip" "-DFORBID=de-DE.ini" -P
+    "${CMAKE_CURRENT_SOURCE_DIR}/expect-failure.cmake"
+)
+# the Help rows come after the version line, a plain button, a native opener, the watcher thread joined at unload
+add_test(
+  NAME check-help-row
+  COMMAND "${CMAKE_COMMAND}" "-DSOURCE_DIR=${CMAKE_SOURCE_DIR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/check-help-row.cmake"
+)
 set(
   _list_parse
   "${_core}/list-parse.c"

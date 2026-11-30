@@ -2799,7 +2799,9 @@ static void mps_destroy(void *data)
 	for (size_t i = 0; i < mps->missing_paths.num; i++)
 		bfree(mps->missing_paths.array[i]);
 	da_free(mps->missing_paths);
-	pthread_mutex_destroy(&mps->mutex);
+	if (mps->mutex_ready)
+		pthread_mutex_destroy(&mps->mutex); /* not one whose init failed */
+	pl_help_button_free(&mps->help);
 	bfree(mps->current_item_key);
 	bfree(mps->now_next_told);
 	bfree(mps);
@@ -2955,9 +2957,13 @@ static void *mps_create(obs_data_t *settings, obs_source_t *source)
 	shuffler_init(&mps->shuffler);
 
 	/* before any callback that takes them is registered. The list lock holds a valid value before its init, because
-	 * the error path destroys it; the audio queue frees nothing it did not set up. */
+	 * the error path destroys it; the audio queue frees nothing it did not set up; the Help state destroys only what
+	 * it made (R-UX-24). */
 	pthread_mutex_init_value(&mps->mutex);
-	if (pthread_mutex_init(&mps->mutex, NULL) != 0)
+	if (!pl_help_button_init(&mps->help, source))
+		goto error;
+	mps->mutex_ready = pthread_mutex_init(&mps->mutex, NULL) == 0;
+	if (!mps->mutex_ready)
 		goto error;
 	/* R-UP-60: the channel count is known from the start, so no chunk is queued with zero planes. OBS changes it
 	 * only on a restart, and creates sources only once its audio output exists. */
@@ -3830,6 +3836,9 @@ static obs_properties_t *mps_properties(void *data)
 	dstr_replace(&version, "%1", PLUGIN_VERSION);
 	obs_properties_add_text(props, S_PLUGIN_VERSION, version.array, OBS_TEXT_INFO);
 	dstr_free(&version);
+
+	/* R-UX-24: Help, one click to Playlister's page of Fadester Help, and under it the address when no browser opened */
+	pl_help_button_add(props, mps ? &mps->help : NULL);
 
 	return props;
 }
