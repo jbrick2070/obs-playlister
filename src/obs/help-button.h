@@ -27,6 +27,9 @@ with this program. If not, see <https://www.gnu.org/licenses/>
  * or "xdg-open" fails after starting, the watcher thread finds the source again through a weak reference, keeps the
  * address here and calls obs_source_update_properties: OBS queues the rebuild to the Properties window's thread, and
  * the rebuilt window shows the row once (the address is taken when it is shown, so reopening Properties hides it).
+ * Only the latest click's failure is kept (an earlier click's late failure is only logged), and a kept address older
+ * than PL_HELP_FAILED_SHOW_MS is dropped unshown: no Properties window was open to be rebuilt, so a later one must not
+ * show it.
  * Properties without a source have nothing to rebuild: their click waits up to PL_HELP_SOURCELESS_WAIT_MS for the
  * opener's answer and shows a failure in the same window; with no answer by then, the same row says "If no web browser
  * opens, the help is at <address>" (HelpIfNoBrowser, a plain info text), so a later failure needs no window of its own
@@ -48,12 +51,17 @@ extern "C" {
  * 100 to 400 ms (xdg-open may try gio, kde-open and $BROWSER in turn before it fails), so 500 ms catches them without
  * holding the window long. */
 #define PL_HELP_SOURCELESS_WAIT_MS 500U
+/* How long a kept failure may wait to be shown (ms). OBS rebuilds an open Properties window at once; a failure still
+ * not shown after this found no window open, and a Properties opened later shows nothing for it. */
+#define PL_HELP_FAILED_SHOW_MS 10000U
 
 struct pl_help_button {
 	obs_source_t *source; /* the source the rows belong to (not a reference: the button lives inside its data) */
 	pthread_mutex_t mutex;
-	bool mutex_ready; /* mutex was made (pl_help_button_free destroys only then) */
-	char *failed_url; /* the address of a failed open not shown yet, or NULL; under mutex */
+	bool mutex_ready;   /* mutex was made (pl_help_button_free destroys only then) */
+	char *failed_url;   /* the address of a failed open not shown yet, or NULL; under mutex */
+	uint64_t failed_at; /* when failed_url was kept (os_gettime_ns); under mutex */
+	uint64_t clicks;    /* Help clicks so far: only the latest click's failure is kept; under mutex */
 };
 
 /* Before the source's data can be reached by any callback; false: the mutex could not be made. */
@@ -62,7 +70,8 @@ bool pl_help_button_init(struct pl_help_button *b, obs_source_t *source);
 void pl_help_button_free(struct pl_help_button *b);
 
 /* Adds the Help button and the HelpNoBrowser row to props, last: the row is shown when a failed open is waiting to be
- * shown, and that address is then taken. b may be NULL (Properties without a source). */
+ * shown (kept less than PL_HELP_FAILED_SHOW_MS ago), and that address is then taken. b may be NULL (Properties without
+ * a source). */
 void pl_help_button_add(obs_properties_t *props, struct pl_help_button *b);
 
 typedef enum pl_help_open_result (*pl_help_opener_fn)(const char *url, pl_help_wait_fn wait, void *ctx);
@@ -75,6 +84,8 @@ void pl_help_button_set_opener_for_test(pl_help_opener_fn opener);
 void pl_help_button_set_rebuild_observer_for_test(void (*observer)(void));
 /* The tests: how long a click in Properties without a source waits for the opener (0: PL_HELP_SOURCELESS_WAIT_MS). */
 void pl_help_button_set_sourceless_wait_ms_for_test(unsigned ms);
+/* The tests: how long a kept failure may wait to be shown (0: PL_HELP_FAILED_SHOW_MS). */
+void pl_help_button_set_failed_show_ms_for_test(unsigned ms);
 /* The tests: how many clicks' hand-overs to the opener's watcher are not freed yet (0 once every answer is in). */
 long pl_help_button_waits_live_for_test(void);
 /* The tests: the references held on the hand-over ctx (the click's and help_wait_done's). Only for a ctx known to be

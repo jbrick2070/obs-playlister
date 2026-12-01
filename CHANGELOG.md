@@ -4,14 +4,7 @@ All notable changes to Playlister are listed here, newest first. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 version numbers are the ones in `buildspec.json`.
 
-## [Unreleased]
-
-### Fixed
-
-- Windows: **Now playing** showed the `\\?\` form of a path while an item that had left its folder's list played
-  on; it now shows the path as Next and the Play item list do, without `\\?\`.
-
-## [1.6.0] - 2026-11-29
+## [1.6.0] - 2026-12-01
 
 Fadester 1.6.0: easier to start, easier to understand. Setup, the apps and the help now walk you from install to your
 first fade, whatever controller you use, or none, with Help one click away in 13 languages, and every label matching
@@ -48,6 +41,12 @@ None of it has been tested by hand in a live OBS yet (TESTING.md).
   Properties reads "Playlister 1.6.0", followed only by the Help button).
 - Arch Linux: `packaging/arch/PKGBUILD` builds release 1.5.1, now that it is published. It moves to 1.6.0 in a commit
   of its own once 1.6.0 is published, so the tag 1.6.0 itself still carries the 1.5.1 package file.
+- Documentation and translation files: shorter, professional wording.
+
+### Fixed
+
+- Windows: **Now playing** showed the `\\?\` form of a path while an item that had left its folder's list played
+  on; it now shows the path as Next and the Play item list do, without `\\?\`.
 
 ## [1.5.1] - 2026-11-27
 
@@ -427,7 +426,6 @@ The manual checks in OBS (TESTING.md) are still pending.
 
 - The original Media Playlist Source, renamed and built for OBS 33.
 
-[Unreleased]: https://github.com/jbrick2070/obs-playlister/compare/1.6.0...HEAD
 [1.6.0]: https://github.com/jbrick2070/obs-playlister/compare/1.5.1...1.6.0
 [1.5.1]: https://github.com/jbrick2070/obs-playlister/compare/1.5.0...1.5.1
 [1.5.0]: https://github.com/jbrick2070/obs-playlister/compare/0.5.2...1.5.0

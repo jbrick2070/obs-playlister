@@ -22,8 +22,9 @@ with this program. If not, see <https://www.gnu.org/licenses/>
  * update_properties signal), where the row shows the address once; a source gone by then is left alone. Properties
  * without a source wait a moment for a later answer and show a failure in the same window; with no answer by then the
  * same row gives the address ("If no web browser opens"), and a failure after that shows nowhere else. An opener whose
- * answer comes before it returns leaves nothing freed that the click still reads. A stand-in opener is used: no
- * browser is opened. */
+ * answer comes before it returns leaves nothing freed that the click still reads. An earlier click's late failure
+ * leaves a newer click's state alone, and a failure kept while no Properties window was open is not shown by a later
+ * one. A stand-in opener is used: no browser is opened. */
 
 #undef NDEBUG
 #include <assert.h>
@@ -409,6 +410,49 @@ int main(void)
 	obs_properties_destroy(props);
 	pl_help_button_fail_event_init_for_test(false);
 	assert(os_atomic_load_long(&g_rebuilds_asked) == 2); /* nothing without a source asked for a rebuild */
+
+	/* an earlier click's failure comes after a newer click opened the browser (pre-release review): the newer click's
+	 * state stays, nothing is kept, nothing is rebuilt */
+	long done0 = os_atomic_load_long(&g_late_threads_done);
+	long rebuilds0 = os_atomic_load_long(&g_rebuilds_asked);
+	long updates0 = os_atomic_load_long(&g_updates);
+	source = obs_source_create_private("pl_test_help_source", "help test 3", NULL);
+	assert(source);
+	sh = obs_source_get_signal_handler(source);
+	signal_handler_connect(sh, "update_properties", on_update_properties, NULL);
+	props = obs_source_properties(source);
+	help = obs_properties_get(props, PL_HELP_PROPERTY);
+	g_result = PL_HELP_OPEN_WAITING;
+	g_late_ok = false;
+	g_late_delay_ms = 200;
+	assert(!obs_property_button_clicked(help, source)); /* fails later */
+	g_result = PL_HELP_OPEN_DONE;
+	assert(!obs_property_button_clicked(help, source)); /* the newer click opened */
+	wait_for(&g_late_threads_done, done0 + 1);
+	assert(os_atomic_load_long(&g_rebuilds_asked) == rebuilds0);
+	assert(os_atomic_load_long(&g_updates) == updates0);
+	obs_properties_destroy(props);
+	props = obs_source_properties(source);
+	assert(!obs_property_visible(row_of(props)));
+
+	/* Properties closed before the failure (pre-release review): the address is kept for the rebuild, but no window is
+	 * open to show it; a Properties opened after PL_HELP_FAILED_SHOW_MS shows nothing */
+	pl_help_button_set_failed_show_ms_for_test(50);
+	help = obs_properties_get(props, PL_HELP_PROPERTY);
+	g_result = PL_HELP_OPEN_WAITING;
+	g_late_delay_ms = 20;
+	assert(!obs_property_button_clicked(help, source));
+	obs_properties_destroy(props); /* closed */
+	wait_for(&g_late_threads_done, done0 + 2);
+	wait_for(&g_rebuilds_asked, rebuilds0 + 1);
+	wait_for(&g_updates, updates0 + 1);
+	os_sleep_ms(200); /* far beyond the 50 ms */
+	props = obs_source_properties(source);
+	assert(!obs_property_visible(row_of(props)));
+	obs_properties_destroy(props);
+	pl_help_button_set_failed_show_ms_for_test(0);
+	signal_handler_disconnect(sh, "update_properties", on_update_properties, NULL);
+	obs_source_release(source);
 
 	/* a translation with &, quotes, < and > reaches OBS's label escaped, so the label shows it as written and only the
 	 * address is a link */

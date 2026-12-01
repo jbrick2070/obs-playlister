@@ -30,6 +30,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 /* Properties without a source: what the opener answered (has_answer, ok of struct help_wait) */
 static pthread_mutex_t g_answer_mutex = PTHREAD_MUTEX_INITIALIZER;
 static unsigned g_sourceless_wait_ms = PL_HELP_SOURCELESS_WAIT_MS;
+static unsigned g_failed_show_ms = PL_HELP_FAILED_SHOW_MS;
 
 #ifdef PL_HELP_TEST_HOOKS
 static pl_help_opener_fn g_opener_for_test = NULL;
@@ -52,6 +53,11 @@ void pl_help_button_set_sourceless_wait_ms_for_test(unsigned ms)
 	g_sourceless_wait_ms = ms ? ms : PL_HELP_SOURCELESS_WAIT_MS;
 }
 
+void pl_help_button_set_failed_show_ms_for_test(unsigned ms)
+{
+	g_failed_show_ms = ms ? ms : PL_HELP_FAILED_SHOW_MS;
+}
+
 long pl_help_button_waits_live_for_test(void)
 {
 	return os_atomic_load_long(&g_waits_live);
@@ -67,6 +73,8 @@ bool pl_help_button_init(struct pl_help_button *b, obs_source_t *source)
 {
 	b->source = source;
 	b->failed_url = NULL;
+	b->failed_at = 0;
+	b->clicks = 0;
 	b->mutex_ready = pthread_mutex_init(&b->mutex, NULL) == 0;
 	return b->mutex_ready;
 }
@@ -80,18 +88,37 @@ void pl_help_button_free(struct pl_help_button *b)
 	b->failed_url = NULL;
 }
 
-/* url (copied) or NULL; the old value is freed. b NULL (Properties without a source): nothing is kept. */
-static void set_failed_url(struct pl_help_button *b, const char *url)
+/* A click: an earlier failure not shown yet is dropped, and the click's number is returned (0 for b NULL, Properties
+ * without a source). */
+static uint64_t start_click(struct pl_help_button *b)
 {
 	if (!b)
-		return;
+		return 0;
 	pthread_mutex_lock(&b->mutex);
 	bfree(b->failed_url);
-	b->failed_url = url ? bstrdup(url) : NULL;
+	b->failed_url = NULL;
+	uint64_t click = ++b->clicks;
 	pthread_mutex_unlock(&b->mutex);
+	return click;
 }
 
-/* The waiting address, taken (the caller frees it), or NULL; always NULL for b NULL (Properties without a source) */
+/* A failure of click number click: url is kept (copied) only while that click is still the latest; false when a newer
+ * click came since, so its state is left as it is. */
+static bool keep_failed_url(struct pl_help_button *b, uint64_t click, const char *url)
+{
+	pthread_mutex_lock(&b->mutex);
+	bool latest = b->clicks == click;
+	if (latest) {
+		bfree(b->failed_url);
+		b->failed_url = bstrdup(url);
+		b->failed_at = os_gettime_ns();
+	}
+	pthread_mutex_unlock(&b->mutex);
+	return latest;
+}
+
+/* The waiting address, taken (the caller frees it), or NULL; NULL also when it was kept PL_HELP_FAILED_SHOW_MS ago or
+ * more (no window was open to show it then: it is dropped); always NULL for b NULL (Properties without a source) */
 static char *take_failed_url(struct pl_help_button *b)
 {
 	if (!b)
@@ -99,7 +126,12 @@ static char *take_failed_url(struct pl_help_button *b)
 	pthread_mutex_lock(&b->mutex);
 	char *url = b->failed_url;
 	b->failed_url = NULL;
+	bool stale = url && os_gettime_ns() - b->failed_at >= (uint64_t)g_failed_show_ms * 1000000ULL;
 	pthread_mutex_unlock(&b->mutex);
+	if (stale) {
+		bfree(url);
+		url = NULL;
+	}
 	return url;
 }
 
@@ -183,6 +215,7 @@ struct help_wait {
 	volatile long refs;
 	obs_weak_source_t *source;     /* NULL for Properties without a source */
 	struct pl_help_button *button; /* inside that source's data: used only while a strong reference is held */
+	uint64_t click; /* the click's number (start_click): its failure is kept only while it is the latest */
 	char url[512];
 	/* Properties without a source: the click waits on answered for a moment (no rebuild can be asked for later). The
 	 * rest is under g_answer_mutex. NULL for a source's Properties. */
@@ -222,11 +255,12 @@ long pl_help_button_wait_refs_for_test(void *ctx)
 }
 #endif
 
-/* The opener has exited, or counts as having opened (a background thread). When it failed and the source is still
- * there, the address is kept and the source's Properties are built again with it. The strong reference taken here may
- * turn out to be the last one: releasing it is safe on any thread, as libobs defers the destroy to its destruction
- * thread. Properties without a source: the answer goes to the click, which shows a failure if it is still waiting;
- * once it stopped waiting, its window already shows the address (HelpIfNoBrowser), and a failure is only logged. */
+/* The opener has exited, or counts as having opened (a background thread). When it failed, the source is still there
+ * and no newer click came since, the address is kept and the source's Properties are built again with it. The strong
+ * reference taken here may turn out to be the last one: releasing it is safe on any thread, as libobs defers the
+ * destroy to its destruction thread. Properties without a source: the answer goes to the click, which shows a failure
+ * if it is still waiting; once it stopped waiting, its window already shows the address (HelpIfNoBrowser), and a
+ * failure is only logged. */
 static void help_wait_done(void *ctx, bool ok)
 {
 	struct help_wait *w = ctx;
@@ -241,12 +275,13 @@ static void help_wait_done(void *ctx, bool ok)
 	} else if (!ok) {
 		obs_source_t *source = w->source ? obs_weak_source_get_source(w->source) : NULL;
 		if (source) {
-			set_failed_url(w->button, w->url);
+			if (keep_failed_url(w->button, w->click, w->url)) {
 #ifdef PL_HELP_TEST_HOOKS
-			if (g_rebuild_observer_for_test)
-				g_rebuild_observer_for_test();
+				if (g_rebuild_observer_for_test)
+					g_rebuild_observer_for_test();
 #endif
-			obs_source_update_properties(source);
+				obs_source_update_properties(source);
+			}
 			obs_source_release(source);
 		}
 	}
@@ -289,7 +324,7 @@ static bool help_clicked(obs_properties_t *props, obs_property_t *property, void
 
 	obs_property_t *row = obs_properties_get(props, PL_HELP_NO_BROWSER_PROPERTY);
 	bool was_shown = row && obs_property_visible(row);
-	set_failed_url(b, NULL);
+	w->click = start_click(b);
 
 #ifdef PL_HELP_TEST_HOOKS
 	pl_help_opener_fn open = g_opener_for_test ? g_opener_for_test : pl_help_open;

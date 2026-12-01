@@ -231,6 +231,7 @@ jobs:
         # under Xvfb: test-help-button starts libobs, which needs an X display on Linux
         run: |
           : Run Tests 🧪
+          sudo apt-get update
           sudo apt-get install -y --no-install-recommends xvfb xauth
           xvfb-run -a ctest --test-dir build_x86_64 --output-on-failure --no-tests=error
 
