@@ -1,7 +1,7 @@
 # obs-playlister -- Requirements
 
 Status: 2026-11-01. Approved by the operator on 2026-10-24; decisions are recorded in section 14.
-Phase 1 (0.2.0), Phase 2 (0.3.0; 0.3.1 renames the plugin Playlister), Phase 3a (0.4.0) and the Linux port (0.5.0, with the 0.4.1 size fix) are implemented; the macOS port (section 2b, 0.5.2) builds and passes `ctest` in CI and had a first check in OBS 33.0.1 on an Apple Silicon Mac on 2026-11-16 (loads, creates a source), its full checks on a real Mac pending; the manual checks of all of them (TESTING.md) are pending, apart from the Phase 3a items the acceptance script runs; Phases 3b, 3c and 4 are not started.
+Phase 1 (0.2.0), Phase 2 (0.3.0; 0.3.1 renames the plugin Playlister), Phase 3a (0.4.0) and the Linux port (0.5.0, with the 0.4.1 size fix) are implemented; the macOS port (section 2b, 0.5.2) builds and passes `ctest` in CI and had a first check in OBS 33.0.1 on an Apple Silicon Mac on 2026-11-16 (an earlier CI build (0.5.1): loads, creates a source), its full checks on a real Mac pending; the manual checks of all of them (TESTING.md) are pending, apart from the Phase 3a items the acceptance script runs; Phases 3b, 3c and 4 are not started.
 Revision: four-round panel review folded in (kibitz-runs/2026-10-24-obs-playlister-plan/;
 reviewers: Codex GPT-5.6-Sol and GPT-6.1-Sol, Antigravity Gemini 4 Argon, Claude Fable 5.1,
 Meta Muse Wonder 1.0; judge: Claude Opus 5.5).

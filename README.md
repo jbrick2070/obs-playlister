@@ -67,7 +67,7 @@ Linux x86_64 (Ubuntu or Arch, below) needs OBS 32.2 or later: the OBS Project's 
   does not report changes made there by other machines.
 
 > **Mac users, please read.** The macOS build is new. Its tests pass automatically on every change, and on
-> 2026-11-16 it was checked in OBS 33.0.1 on an Apple Silicon Mac (M6, macOS 27.3): it loads, a Playlister source
+> 2026-11-16 an earlier CI build (0.5.1) was checked in OBS 33.0.1 on an Apple Silicon Mac (M6, macOS 27.3): it loads, a Playlister source
 > is created, and OBS quits with 0 memory leaks. The full hands-on test is still to come; please report what you
 > find.
 

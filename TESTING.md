@@ -8,7 +8,7 @@ ctest --test-dir build_x64 -C RelWithDebInfo --output-on-failure --no-tests=erro
 
 ### Windows-only tests: also run by hand before a release
 
-CI runs `ctest` on Windows, macOS, Ubuntu and Arch on every push, so the tests below (and every `#ifdef _WIN32` part
+CI runs `ctest` on Windows, macOS, Ubuntu and Arch for every pull request and every push to main, so the tests below (and every `#ifdef _WIN32` part
 of the others) run on the Windows runner. Two cases depend on the machine and are skipped where it cannot provide
 them: the mapped case of `test_network_drive` and `test_admin_share`. So that they run unskipped, `ctest` is also run
 by hand on Windows, with the command above, before every release:
@@ -434,8 +434,8 @@ REQUIREMENTS section 2b). There, `test-provider-folder` drives real folders thro
 paired by inode, a rename chain, subfolders, a missing folder) and the shared-lock probe, `test-fold-key` checks the
 macOS key folding (upper case, NFC, backslash kept), `test-fetch` runs every fetch case against the system libcurl,
 and `test-provider-list` reads local playlists with the POSIX path rules. CI has no display and no OBS for the
-runtime harness, so these checks are for the owner on a real Mac (R-MAC-6). A first check was made on 2026-11-16 in
-OBS 33.0.1 on an Apple Silicon Mac (M6, macOS 27.3): the plugin loads, a Playlister source is created, and OBS quits
+runtime harness, so these checks are for the owner on a real Mac (R-MAC-6). A first check of an earlier CI build (0.5.1) was made
+on 2026-11-16 in OBS 33.0.1 on an Apple Silicon Mac (M6, macOS 27.3): the plugin loads, a Playlister source is created, and OBS quits
 with 0 memory leaks. The items below are still to be run one by one.
 
 Setup: a Mac with macOS 13 or later and OBS 33. Note whether it is Apple Silicon or Intel (ideally run M.1 to M.4 on
@@ -523,8 +523,8 @@ stand-in opener first on its PATH: `mkdir -p /tmp/pl-fake && printf '#!/bin/sh\n
   written is held back by the stability rule (size and time unchanged across two samples 2 s apart) and by a shared
   lock that a writer holding an exclusive lock refuses; a writer that pauses for more than 2 s mid-copy could let a
   partial file in.
-- macOS: built and `ctest`-tested in CI, and given a first check in OBS 33.0.1 on an Apple Silicon Mac (2026-11-16:
-  loads, a source is created, 0 memory leaks on quit); the `.pkg` and plugin are unsigned and
+- macOS: built and `ctest`-tested in CI, and given a first check in OBS 33.0.1 on an Apple Silicon Mac (2026-11-16,
+  an earlier CI build (0.5.1): loads, a source is created, 0 memory leaks on quit); the `.pkg` and plugin are unsigned and
   not notarized, and the manual items M.1 to M.17 above have not been run one by one.
 - Linux: the runtime harness passed in OBS 32.2 on Ubuntu 24.04 (software rendering, 2026-11-01); the manual items L.1 to L.11
   above (dialogs, real desktops, network shares, Arch) have not run.

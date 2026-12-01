@@ -9,7 +9,7 @@ version numbers are the ones in `buildspec.json`.
 ### Fixed
 
 - Windows: **Now playing** showed the `\\?\` form of a path while an item that had left its folder's list played
-  on; it now shows the path without it, as Next and the Play item list do.
+  on; it now shows the path as Next and the Play item list do, without `\\?\`.
 
 ## [1.6.0] - 2026-11-29
 
@@ -277,10 +277,10 @@ OBS yet (TESTING.md: "Second pass", "Third pass" and "macOS").
   `~/Library/Application Support/obs-studio/plugins/`) and a `.tar.xz` with
   the same `obs-playlister.plugin`. Both are unsigned and not notarized; README
   says how to open them. The tests run on a macOS runner on every push. On
-  2026-11-16 a CI build of the port was installed in OBS 33.0.1 on an Apple
+  2026-11-16 an earlier CI build (0.5.1) of the port was installed in OBS 33.0.1 on an Apple
   Silicon Mac (M6, macOS 27.3) and checked: it loads, a Playlister source is
   created, and OBS quits with 0 memory leaks. The
-  hands-on checks (TESTING.md, M.1 to M.16) are still to come.
+  hands-on checks (TESTING.md, M.1 to M.17) are still to come.
 - macOS folder rows: changes are seen through FSEvents, renames keep the
   playing item (also a file renamed twice in a row), Finder-hidden files are
   left out, iCloud Drive files that are not downloaded are listed but never
