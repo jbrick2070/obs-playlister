@@ -348,21 +348,25 @@ foreach(
   set_tests_properties(check-locale-files-catches-${_name} PROPERTIES PASS_REGULAR_EXPRESSION "${_expected}")
 endforeach()
 
-# OBS's Plugin Manager metadata the build made (manifest.json), with this platform's os_arch; and the check catches an
-# unfilled variable and missing keys
+# OBS's Plugin Manager metadata the build made (manifest.json), with this platform's os_arch (none is made on a Linux
+# CPU other than x86_64 and aarch64: cmake/linux/helpers.cmake); and the check catches an unfilled variable and missing
+# keys
 if(OS_WINDOWS)
   set(_manifest_os_arch "^windows-x64$")
 elseif(OS_MACOS)
   set(_manifest_os_arch "^macos-(universal|arm64|x86_64)$")
 else()
-  set(_manifest_os_arch "^linux-[a-z0-9_]+$")
+  set(_manifest_os_arch "^linux-(x86_64|aarch64)$")
 endif()
-add_test(
-  NAME check-manifest
-  COMMAND
-    "${CMAKE_COMMAND}" "-DMANIFEST=${CMAKE_BINARY_DIR}/manifest.json" "-DEXPECT_VERSION=${PLUGIN_VERSION}"
-    "-DEXPECT_OS_ARCH_REGEX=${_manifest_os_arch}" -P "${CMAKE_CURRENT_SOURCE_DIR}/check-manifest.cmake"
-)
+get_property(_no_manifest GLOBAL PROPERTY PLUGIN_NO_MANIFEST)
+if(NOT _no_manifest)
+  add_test(
+    NAME check-manifest
+    COMMAND
+      "${CMAKE_COMMAND}" "-DMANIFEST=${CMAKE_BINARY_DIR}/manifest.json" "-DEXPECT_VERSION=${PLUGIN_VERSION}"
+      "-DEXPECT_OS_ARCH_REGEX=${_manifest_os_arch}" -P "${CMAKE_CURRENT_SOURCE_DIR}/check-manifest.cmake"
+  )
+endif()
 add_test(
   NAME check-manifest-catches-unfilled
   COMMAND

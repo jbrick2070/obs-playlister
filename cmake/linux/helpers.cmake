@@ -46,17 +46,22 @@ function(set_target_properties_plugin target)
   target_install_resources(${target})
 
   # OBS 32+ Plugin Manager metadata: libobs reads manifest.json from the module's data folder,
-  # share/obs/obs-plugins/<target>
+  # share/obs/obs-plugins/<target>. OBS knows only linux-x86_64 and linux-aarch64: on any other CPU no manifest is made
+  # (tests/CMakeLists.txt then has no check-manifest).
   string(TOLOWER "${CMAKE_SYSTEM_PROCESSOR}" _plugin_cpu)
+  set(PLUGIN_OS_ARCH "")
   if(_plugin_cpu MATCHES "^(x86_64|amd64)$")
     set(PLUGIN_OS_ARCH "linux-x86_64")
   elseif(_plugin_cpu MATCHES "^(aarch64|arm64)$")
     set(PLUGIN_OS_ARCH "linux-aarch64")
-  else()
-    set(PLUGIN_OS_ARCH "linux-${_plugin_cpu}")
   endif()
-  configure_file(cmake/common/manifest.json.in "${CMAKE_CURRENT_BINARY_DIR}/manifest.json" @ONLY)
-  target_add_resource(${target} "${CMAKE_CURRENT_BINARY_DIR}/manifest.json")
+  if(PLUGIN_OS_ARCH)
+    configure_file(cmake/common/manifest.json.in "${CMAKE_CURRENT_BINARY_DIR}/manifest.json" @ONLY)
+    target_add_resource(${target} "${CMAKE_CURRENT_BINARY_DIR}/manifest.json")
+  else()
+    message(STATUS "Plugin Manager manifest: none for CPU '${CMAKE_SYSTEM_PROCESSOR}' (OBS knows x86_64 and aarch64)")
+    set_property(GLOBAL PROPERTY PLUGIN_NO_MANIFEST TRUE)
+  endif()
 
   get_target_property(target_sources ${target} SOURCES)
   set(target_ui_files ${target_sources})
