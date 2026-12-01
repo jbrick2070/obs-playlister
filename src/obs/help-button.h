@@ -29,7 +29,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
  * the rebuilt window shows the row. Only the latest click's failure is kept (an earlier click's late failure is only
  * logged; a failure known at once is kept too), and every Properties built until a newer click or
  * PL_HELP_FAILED_SHOW_MS shows it, so a rebuild OBS queued for an earlier failure never hides a newer one. After that
- * the address is dropped: no Properties window was open to be rebuilt, so a later one does not show it.
+ * the address is dropped, whether it was shown or not, and a later Properties does not show it.
  * Properties without a source have nothing to rebuild: their click waits up to PL_HELP_SOURCELESS_WAIT_MS for the
  * opener's answer and shows a failure in the same window; with no answer by then, the same row says "If no web browser
  * opens, the help is at <address>" (HelpIfNoBrowser, a plain info text), so a later failure needs no window of its own
@@ -51,8 +51,8 @@ extern "C" {
  * 100 to 400 ms (xdg-open may try gio, kde-open and $BROWSER in turn before it fails), so 500 ms catches them without
  * holding the window long. */
 #define PL_HELP_SOURCELESS_WAIT_MS 500U
-/* How long a kept failure may wait to be shown (ms). OBS rebuilds an open Properties window at once; a failure still
- * not shown after this found no window open, and a Properties opened later shows nothing for it. */
+/* How long a kept failure stays shown across Properties builds (ms), shown or not; after this it is dropped and a
+ * Properties opened later shows nothing for it. */
 #define PL_HELP_FAILED_SHOW_MS 10000U
 
 struct pl_help_button {

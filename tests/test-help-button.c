@@ -274,7 +274,8 @@ int main(void)
 	wait_for(&g_late_threads_done, 1);
 	assert(os_atomic_load_long(&g_updates) == 0);
 
-	/* the opener starts, then fails later: the source's Properties are rebuilt once, and show the address once */
+	/* the opener starts, then fails later: the source's Properties are rebuilt once and show the address, as does
+	 * any Properties built within the limit */
 	g_late_ok = false;
 	assert(!obs_property_button_clicked(help, source));
 	assert(!obs_property_visible(row_of(props)));
@@ -470,6 +471,8 @@ int main(void)
 	 * failure, in that rebuild and in the next */
 	help = obs_properties_get(props, PL_HELP_PROPERTY);
 	g_result = PL_HELP_OPEN_WAITING;
+	g_late_ok = false;
+	g_late_delay_ms = 0;
 	assert(!obs_property_button_clicked(help, source));
 	wait_for(&g_late_threads_done, done0 + 3);
 	wait_for(&g_rebuilds_asked, rebuilds0 + 2); /* its rebuild is queued, not run yet */

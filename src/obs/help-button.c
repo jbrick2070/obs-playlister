@@ -119,9 +119,9 @@ static bool keep_failed_url(struct pl_help_button *b, uint64_t click, const char
 	return latest;
 }
 
-/* A copy of the kept address (the caller frees it), or NULL: none kept, or kept PL_HELP_FAILED_SHOW_MS ago or more (no
- * window was open to show it then: it is dropped); always NULL for b NULL (Properties without a source). The address
- * stays kept: a later build within the limit shows it again. */
+/* A copy of the kept address (the caller frees it), or NULL: none kept, or kept PL_HELP_FAILED_SHOW_MS ago or more (it
+ * is dropped then); always NULL for b NULL (Properties without a source). The address stays kept: a later build
+ * within the limit shows it again. */
 static char *copy_failed_url(struct pl_help_button *b)
 {
 	if (!b)
