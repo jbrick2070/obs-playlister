@@ -6,8 +6,9 @@
 # OBS's URL button asks "Open this link?" first, then the hidden HelpNoBrowser row). Help opens the browser natively:
 # ShellExecuteW (success above 32) on Windows; on macOS and Linux posix_spawn of /bin/sh with the environment a loadable
 # module may use, the opener in a background subshell (so it is never this process's child and never its zombie), the
-# sh's signals at their defaults without touching OBS's, and one watcher thread that reaps each sh and is joined at
-# module unload. test-help-button checks the rows'
+# sh's signals at their defaults and unblocked without touching OBS's, the opener without the status pipe (3>&-), pipe
+# ends close-on-exec and the read end non-blocking, a PATH search that passes over directories, and one watcher thread
+# that reaps each sh and is joined at module unload. test-help-button checks the rows'
 # behaviour; this checks how the plugin wires them. Run with -DSOURCE_DIR=<repo>.
 
 file(READ "${SOURCE_DIR}/src/obs/playlister-source.c" _source)
@@ -59,7 +60,13 @@ foreach(
     "MultiByteToWideChar(CP_UTF8"
     "_NSGetEnviron()"
     "posix_spawn(&pid, \"/bin/sh\""
-    "POSIX_SPAWN_SETSIGDEF"
+        "POSIX_SPAWN_SETSIGDEF"
+    "POSIX_SPAWN_SETSIGMASK"
+    "3>&-"
+    "O_CLOEXEC"
+    "FD_CLOEXEC"
+    "O_NONBLOCK"
+    "S_ISREG("
     "waitpid("
     "pthread_join("
     "\"xdg-open\""

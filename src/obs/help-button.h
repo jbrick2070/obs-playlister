@@ -29,7 +29,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
  * the rebuilt window shows the row once (the address is taken when it is shown, so reopening Properties hides it).
  * Properties without a source have nothing to rebuild: their click waits up to PL_HELP_SOURCELESS_WAIT_MS for the
  * opener's answer and shows a failure in the same window; a failure reported after that is kept and shown, once, by the
- * next Properties without a source. */
+ * next Properties without a source opened within PL_HELP_SOURCELESS_MAX_AGE_MS. */
 
 #include <obs-module.h>
 #include <util/threading.h>
@@ -42,9 +42,13 @@ extern "C" {
 
 #define PL_HELP_PROPERTY "help"                       /* the Help button; no setting */
 #define PL_HELP_NO_BROWSER_PROPERTY "help_no_browser" /* the address when no browser opened; an info text */
-/* Properties without a source: how long a click waits for the opener's answer (ms; "open" and "xdg-open" normally
- * answer within a fraction of a second) */
-#define PL_HELP_SOURCELESS_WAIT_MS 1000U
+/* Properties without a source: how long a click waits for the opener's answer (ms). The wait ends with the answer;
+ * the whole of it is spent only on an opener that keeps running. "open" and a failing "xdg-open" answer within about
+ * 100 to 400 ms (xdg-open may try gio, kde-open and $BROWSER in turn before it fails), so 500 ms catches them without
+ * holding the window long. */
+#define PL_HELP_SOURCELESS_WAIT_MS 500U
+/* ... and how long a failure reported after that waits to be shown before it is dropped (ms) */
+#define PL_HELP_SOURCELESS_MAX_AGE_MS 30000U
 
 struct pl_help_button {
 	obs_source_t *source; /* the source the rows belong to (not a reference: the button lives inside its data) */
@@ -72,6 +76,8 @@ void pl_help_button_set_opener_for_test(pl_help_opener_fn opener);
 void pl_help_button_set_rebuild_observer_for_test(void (*observer)(void));
 /* The tests: how long a click in Properties without a source waits for the opener (0: PL_HELP_SOURCELESS_WAIT_MS). */
 void pl_help_button_set_sourceless_wait_ms_for_test(unsigned ms);
+/* The tests: how long such a later failure stays to be shown (0: PL_HELP_SOURCELESS_MAX_AGE_MS). */
+void pl_help_button_set_sourceless_max_age_ms_for_test(unsigned ms);
 #endif
 
 #ifdef __cplusplus

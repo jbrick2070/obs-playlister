@@ -21,9 +21,11 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 /* Opens a web page in the default browser in one click, without Qt and without OBS's "Open this link?" question
  * (design v2 A6). Windows: ShellExecuteW, whose answer is known at once. macOS: "open"; Linux: "xdg-open" (a Flatpak
  * OBS forwards it through the portal). The opener is found in PATH first (a missing one fails at once), then started
- * through /bin/sh in a background subshell (posix_spawn): the sh exits at once and is reaped here, and the subshell
- * and the opener belong to init (or the session's subreaper) from then on, so nothing this module starts can become a
- * zombie, even after module unload in a host that stays alive. The subshell sends the opener's exit status back on a
+  * through /bin/sh in a background subshell (posix_spawn): the sh exits at once and is reaped here, and the subshell
+ * and the opener belong to init (or the session's subreaper) from then on, so nothing this module starts becomes a
+ * zombie, even after module unload in a host that stays alive, wherever orphans are reaped (every desktop system;
+ * Flatpak's sandbox too). Without /bin/sh the opener is started directly, reaped while the module is loaded, and left
+ * to the host if it still runs at unload. The subshell sends the opener's exit status back on a
  * pipe. One watcher thread (shared by every click: repeated clicks never add threads) polls the pipes and reaps the sh
  * processes with waitpid(WNOHANG); OBS's child-signal handling is never touched. An opener still running after
  * PL_HELP_SUCCESS_AFTER_MS (an xdg-open that runs the browser itself) counts as opened, and a failure it reports after
@@ -55,9 +57,9 @@ typedef void (*pl_help_wait_fn)(void *ctx, bool ok);
 enum pl_help_open_result pl_help_open(const char *url, pl_help_wait_fn wait, void *ctx);
 
 /* Module unload: stops watching (each pending wait is called with ok, at once), reaps each sh still to be reaped (it
- * exits as soon as it has started the opener; one stuck for 200 ms is ended), joins the watcher thread, and starts
- * nothing new while it runs. An opener still running is left alone (it may be the browser; it is not this process's
- * child). Returns within a few tens of milliseconds. No-op on Windows. */
+ * exits as soon as it has started the opener; one that has not done so within 1 s is ended), joins the watcher
+ * thread, and starts nothing new while it runs. An opener still running is left alone (it may be the browser; it is
+ * not this process's child). Returns within a few tens of milliseconds normally. No-op on Windows. */
 void pl_help_open_shutdown(void);
 
 #ifndef _WIN32

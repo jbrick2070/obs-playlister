@@ -38,13 +38,16 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 
 #include "obs/help-button.h"
 
+/* a translation with the characters rich text reads as markup (none of the 13 has them; one may one day) */
+static bool g_markup_text;
+
 /* English texts, as en-US.ini has them (check-locale-keys and check-locale-files test the real files) */
 const char *obs_module_text(const char *key)
 {
 	if (strcmp(key, "Help") == 0)
 		return "Help";
 	if (strcmp(key, "HelpNoBrowser") == 0)
-		return "No web browser opened. The help is at %1";
+		return g_markup_text ? "Tom & \"Jerry\" <b>: %1 >" : "No web browser opened. The help is at %1";
 	return key;
 }
 
@@ -301,7 +304,7 @@ int main(void)
 	/* failed after the click stopped waiting: kept, and shown once by the next Properties without a source */
 	help = obs_properties_get(props, PL_HELP_PROPERTY);
 	pl_help_button_set_sourceless_wait_ms_for_test(30);
-	g_late_delay_ms = 200;
+	g_late_delay_ms = 600; /* far beyond the 30 ms wait, even on a slow runner */
 	assert(!obs_property_button_clicked(help, NULL));
 	assert(!obs_property_visible(row_of(props)));
 	obs_properties_destroy(props);
@@ -323,8 +326,35 @@ int main(void)
 	props = obs_get_source_properties("pl_test_help_source");
 	assert(!obs_property_visible(row_of(props)));
 	obs_properties_destroy(props);
+
+	/* a later failure not shown within the time it is kept is dropped: it no longer belongs to a click anyone
+	 * remembers */
+	pl_help_button_set_sourceless_max_age_ms_for_test(50);
+	g_result = PL_HELP_OPEN_WAITING;
+	props = obs_get_source_properties("pl_test_help_source");
+	help = obs_properties_get(props, PL_HELP_PROPERTY);
+	assert(!obs_property_button_clicked(help, NULL));
+	obs_properties_destroy(props);
+	wait_for(&g_late_threads_done, 8);
+	os_sleep_ms(150);
+	props = obs_get_source_properties("pl_test_help_source");
+	assert(!obs_property_visible(row_of(props)));
+	obs_properties_destroy(props);
+	pl_help_button_set_sourceless_max_age_ms_for_test(0);
 	pl_help_button_set_sourceless_wait_ms_for_test(0);
 	assert(os_atomic_load_long(&g_rebuilds_asked) == 1); /* nothing without a source asked for a rebuild */
+
+	/* a translation with &, quotes, < and > reaches OBS's label escaped, so the label shows it as written and only the
+	 * address is a link */
+	g_markup_text = true;
+	g_result = PL_HELP_OPEN_FAILED;
+	props = obs_get_source_properties("pl_test_help_source");
+	help = obs_properties_get(props, PL_HELP_PROPERTY);
+	assert(obs_property_button_clicked(help, NULL));
+	assert(strcmp(obs_property_description(row_of(props)),
+		      "Tom &amp; &quot;Jerry&quot; &lt;b&gt;: <a href=\"" URL_DE "\">" URL_DE "</a> &gt;") == 0);
+	obs_properties_destroy(props);
+	g_markup_text = false;
 
 	pl_help_button_set_opener_for_test(NULL);
 	pl_help_button_set_rebuild_observer_for_test(NULL);

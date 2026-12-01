@@ -130,6 +130,24 @@ static void wait_for_calls(int n)
 	assert(__atomic_load_n(&g_calls, __ATOMIC_SEQ_CST) == n);
 }
 
+static void wait_until_idle(void);
+
+/* Writes an executable shell script body to path */
+static void write_script(const char *path, const char *body)
+{
+	FILE *f = fopen(path, "w");
+	assert(f);
+	assert(fputs(body, f) >= 0);
+	assert(fclose(f) == 0);
+	assert(chmod(path, 0700) == 0);
+}
+
+static bool exists(const char *path)
+{
+	struct stat st;
+	return stat(path, &st) == 0;
+}
+
 static void test_opener_child(void)
 {
 	/* "true" stands for an opener that hands the page over: reported once as ok */
@@ -143,9 +161,10 @@ static void test_opener_child(void)
 	wait_for_calls(2);
 	assert(__atomic_load_n(&g_last_ok, __ATOMIC_SEQ_CST) == 0);
 
-	/* a program that is not there: fails at once, wait is never called */
+	/* a program that is not there, or no program: fails at once, wait is never called */
 	assert(pl_help_open_with("playlister-no-such-opener", BASE "en/playlister.html", on_wait, (void *)&g_calls) ==
 	       PL_HELP_OPEN_FAILED);
+	assert(pl_help_open_with("", BASE "en/playlister.html", on_wait, (void *)&g_calls) == PL_HELP_OPEN_FAILED);
 
 	/* several at once, all reaped */
 	for (int i = 0; i < 5; ++i)
@@ -154,7 +173,9 @@ static void test_opener_child(void)
 	assert(pl_help_open_with("false", "x", on_wait, (void *)&g_calls) == PL_HELP_OPEN_WAITING);
 	wait_for_calls(8);
 
-	/* no zombie: every child was waited for, so this process has none left */
+	/* no zombie: every child was waited for, so this process has none left (the last answer can come before the
+	 * watcher has reaped its sh: wait until it has nothing left) */
+	wait_until_idle();
 	errno = 0;
 	assert(waitpid(-1, NULL, WNOHANG) == -1 && errno == ECHILD);
 }
@@ -201,6 +222,80 @@ static void test_late_failure_after_the_time(void)
 	assert(waitpid(-1, NULL, WNOHANG) == -1 && errno == ECHILD); /* no zombie */
 	unlink(script);
 	pl_help_open_set_success_after_ms(PL_HELP_SUCCESS_AFTER_MS);
+}
+
+/* The opener is looked up as posix_spawnp would: a directory of the same name earlier on PATH, or an empty PATH entry,
+ * does not stop the search */
+static void test_path_search(void)
+{
+	char dir[] = "/tmp/pl-help-path-XXXXXX";
+	assert(mkdtemp(dir));
+	char shadow[64], bin[64], opener_dir[96], opener[96];
+	snprintf(shadow, sizeof(shadow), "%s/a", dir);
+	snprintf(bin, sizeof(bin), "%s/b", dir);
+	snprintf(opener_dir, sizeof(opener_dir), "%s/pl-help-opener", shadow);
+	snprintf(opener, sizeof(opener), "%s/pl-help-opener", bin);
+	assert(mkdir(shadow, 0700) == 0 && mkdir(bin, 0700) == 0 && mkdir(opener_dir, 0700) == 0);
+	write_script(opener, "#!/bin/sh\nexit 0\n");
+
+	const char *old = getenv("PATH");
+	char *saved = old ? strdup(old) : NULL;
+	char path[2048];
+	snprintf(path, sizeof(path), "%s::%s:%s", shadow, bin, saved ? saved : "/usr/bin:/bin");
+	assert(setenv("PATH", path, 1) == 0);
+	int before = __atomic_load_n(&g_calls, __ATOMIC_SEQ_CST);
+	assert(pl_help_open_with("pl-help-opener", "x", on_wait, (void *)&g_calls) == PL_HELP_OPEN_WAITING);
+	wait_for_calls(before + 1);
+	assert(__atomic_load_n(&g_last_ok, __ATOMIC_SEQ_CST) == 1); /* the script in b ran, not the directory in a */
+	/* a directory named by its path is no opener either */
+	assert(pl_help_open_with(opener_dir, "x", on_wait, (void *)&g_calls) == PL_HELP_OPEN_FAILED);
+	if (saved)
+		assert(setenv("PATH", saved, 1) == 0);
+	else
+		assert(unsetenv("PATH") == 0);
+	free(saved);
+	wait_until_idle();
+
+	unlink(opener);
+	rmdir(opener_dir);
+	rmdir(shadow);
+	rmdir(bin);
+	rmdir(dir);
+}
+
+/* An opener in a folder with a space, and an address full of quotes and shell syntax: the opener gets the address as
+ * its one argument, unchanged, and the shell runs none of it */
+static void test_hostile_address(void)
+{
+	char dir[] = "/tmp/pl help XXXXXX";
+	assert(mkdtemp(dir));
+	char opener[64], out[80], marker[64], url[400];
+	snprintf(opener, sizeof(opener), "%s/my opener", dir);
+	snprintf(out, sizeof(out), "%s.out", opener);
+	snprintf(marker, sizeof(marker), "%s/X", dir);
+	/* the opener writes how many arguments it got and the first one */
+	write_script(opener, "#!/bin/sh\nprintf '%s|%s' \"$#\" \"$1\" > \"$0.out\"\n");
+	snprintf(url, sizeof(url), "a b\"'$(touch '%s');touch \"%s\"`touch %s`|& ; *", marker, marker, marker);
+
+	int before = __atomic_load_n(&g_calls, __ATOMIC_SEQ_CST);
+	assert(pl_help_open_with(opener, url, on_wait, (void *)&g_calls) == PL_HELP_OPEN_WAITING);
+	wait_for_calls(before + 1);
+	assert(__atomic_load_n(&g_last_ok, __ATOMIC_SEQ_CST) == 1);
+	wait_until_idle();
+
+	char expected[420], got[420] = {0};
+	snprintf(expected, sizeof(expected), "1|%s", url);
+	FILE *f = fopen(out, "r");
+	assert(f);
+	size_t n = fread(got, 1, sizeof(got) - 1, f);
+	fclose(f);
+	got[n] = '\0';
+	assert(strcmp(got, expected) == 0);
+	assert(!exists(marker));
+
+	unlink(out);
+	unlink(opener);
+	rmdir(dir);
 }
 
 /* One watcher thread for every click; a click after the list drained starts a new one */
@@ -263,23 +358,41 @@ static void test_shutdown(void)
 	       errno == ECHILD); /* the "sleep 3" openers run, but not as children */
 }
 
-/* An opener still running at module unload that exits afterwards, with no watcher left: it leaves no zombie, as it is
- * not this process's child at all (the sh that started it in the background was reaped at unload). */
+/* An opener still running at module unload that exits afterwards, with no watcher left: it is not ended by the unload
+ * (it may be the browser) and leaves no zombie, as it is not this process's child at all (the sh that started it in the
+ * background was reaped at unload). */
 static void test_child_after_shutdown(void)
 {
+	char script[] = "/tmp/pl-help-after-XXXXXX";
+	int fd = mkstemp(script);
+	assert(fd >= 0);
+	close(fd);
+	char marker[64], body[200];
+	snprintf(marker, sizeof(marker), "%s.done", script);
+	snprintf(body, sizeof(body), "#!/bin/sh\nsleep 0.3\ntouch '%s'\n", marker);
+	write_script(script, body);
+
 	pl_help_open_set_success_after_ms(60000);
 	int before = __atomic_load_n(&g_calls, __ATOMIC_SEQ_CST);
-	assert(pl_help_open_with("sleep", "0.3", on_wait, (void *)&g_calls) == PL_HELP_OPEN_WAITING);
+	assert(pl_help_open_with(script, "x", on_wait, (void *)&g_calls) == PL_HELP_OPEN_WAITING);
 	pl_help_open_shutdown();
 	wait_for_calls(before + 1); /* told ok at unload */
 	assert(__atomic_load_n(&g_last_ok, __ATOMIC_SEQ_CST) == 1);
 	assert(!pl_help_open_watcher_running_for_test());
 	errno = 0;
-	assert(waitpid(-1, NULL, WNOHANG) == -1 && errno == ECHILD); /* "sleep 0.3" still runs, not as a child */
-	struct timespec ts = {0, 600 * 1000 * 1000};
-	nanosleep(&ts, NULL); /* it has exited by now */
+	assert(waitpid(-1, NULL, WNOHANG) == -1 && errno == ECHILD); /* the opener still runs, not as a child */
+	assert(!exists(marker));
+	for (int i = 0; i < 300 && !exists(marker); ++i) {
+		struct timespec ts = {0, 10 * 1000 * 1000};
+		nanosleep(&ts, NULL);
+	}
+	assert(exists(marker)); /* it ran to its end after the unload */
+	struct timespec ts = {0, 100 * 1000 * 1000};
+	nanosleep(&ts, NULL); /* and has exited */
 	errno = 0;
-	assert(waitpid(-1, NULL, WNOHANG) == -1 && errno == ECHILD); /* and left no zombie here */
+	assert(waitpid(-1, NULL, WNOHANG) == -1 && errno == ECHILD); /* leaving no zombie here */
+	unlink(marker);
+	unlink(script);
 	pl_help_open_set_success_after_ms(PL_HELP_SUCCESS_AFTER_MS);
 }
 #endif
@@ -293,6 +406,8 @@ int main(void)
 #ifndef _WIN32
 	test_opener_child();
 	test_late_failure_after_the_time();
+	test_path_search();
+	test_hostile_address();
 	test_one_watcher();
 	test_child_after_shutdown();
 	test_shutdown(); /* last: it leaves "sleep 3" openers running */

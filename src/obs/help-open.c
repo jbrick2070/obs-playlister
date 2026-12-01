@@ -16,8 +16,10 @@ You should have received a copy of the GNU General Public License along
 with this program. If not, see <https://www.gnu.org/licenses/>
 */
 
-#if !defined(_WIN32) && !defined(__APPLE__) && !defined(_POSIX_C_SOURCE)
-#define _POSIX_C_SOURCE 200809L /* posix_spawnp, waitpid under a strict -std=c17 */
+#if defined(__linux__) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE /* pipe2, and posix_spawn, waitpid under a strict -std=c17 */
+#elif !defined(_WIN32) && !defined(__APPLE__) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L /* posix_spawn, waitpid under a strict -std=c17 */
 #endif
 
 #include "help-open.h"
@@ -71,6 +73,7 @@ void pl_help_open_set_success_after_ms(unsigned ms)
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -86,23 +89,29 @@ extern char **environ;
 #endif
 
 #define POLL_MS 20U /* while an opener's answer is awaited, or its sh is still to be reaped */
-/* how long an sh may take to start the opener before it is ended (no thread to watch in, or the module unloading) */
+/* no thread to watch in: how long the click waits for the opener's sh, then for the opener, before it gives up */
 #define KILL_AFTER_MS 200U
+/* module unload: how long an sh that has not run yet (a busy system) may take to start the opener before it is ended;
+ * an sh that has run exits within milliseconds, so unload normally waits for none of this */
+#define SHUTDOWN_REAP_MS 1000U
 
 /* Run by /bin/sh -c with the opener's path as $0 and the address as $1. The opener runs in a subshell in the
  * background, so the sh this module starts exits at once and is reaped here; the subshell, and through it the opener,
- * then belong to init (or the session's subreaper), which reaps them whenever they end. Nothing this module starts can
- * become its zombie, even long after the module is unloaded. The subshell writes the opener's exit status to fd 3, a
- * pipe this module reads; the opener itself does not get fd 3 (a browser it starts never holds the pipe), and a status
- * written after this module stopped listening ends the subshell quietly (SIGPIPE, at its default). */
+  * then belong to init (or the session's subreaper), which reaps them whenever they end. So nothing this module starts
+ * becomes its zombie, even long after the module is unloaded (on a system whose init reaps orphans, as every desktop
+ * does). The subshell writes the opener's exit status to fd 3, a pipe this module reads; the opener itself does not get
+ * fd 3 (3>&-: a browser it starts never holds the pipe), and a status written after this module stopped listening ends
+ * the subshell quietly (SIGPIPE, at its default). The address is only ever the quoted "$1": the shell never reads it as
+ * code. Without /bin/sh (never on macOS, a desktop Linux or a Flatpak runtime) the opener is started directly, as a
+ * child that is reaped while the module is loaded, but left to the host if it still runs at unload. */
 static const char OPENER_SCRIPT[] = "(\"$0\" \"$1\" 3>&-; echo $? >&3 2>/dev/null) &";
 
 /* One opener being watched. A single watcher thread watches them all, so repeated clicks never add threads; it ends
  * when none is left and starts again with the next click. pl_help_open_shutdown joins it before the module goes away,
  * so no thread runs this file's code after unload. Everything here is under g_mutex. */
 struct child {
-	pid_t pid; /* the sh, until it is reaped; 0 then */
-	int fd;    /* the status pipe's read end (non-blocking) */
+	pid_t pid; /* the sh (or the opener itself, fd -1), until it is reaped; 0 then */
+	int fd;    /* the status pipe's read end (non-blocking); -1: the opener was started directly */
 	pl_help_wait_fn wait;
 	void *ctx;
 	bool told;         /* wait has been called */
@@ -238,7 +247,8 @@ static void tell(struct child *c, bool ok)
 
 static void drop(struct child *c)
 {
-	close(c->fd);
+	if (c->fd >= 0)
+		close(c->fd);
 	free(c);
 }
 
@@ -254,8 +264,11 @@ static void *watcher_thread(void *unused)
 				struct child *c = g_children;
 				g_children = c->next; /* off the list first: tell() unlocks */
 				tell(c, true);
-				if (c->pid > 0)
-					reap_within(c->pid, KILL_AFTER_MS);
+				if (c->pid > 0 && c->fd >= 0)
+					reap_within(c->pid, SHUTDOWN_REAP_MS);
+				else if (c->pid > 0)
+					poll_child(
+						c->pid); /* started directly: it may be the browser, so it is never ended */
 				drop(c);
 			}
 			break;
@@ -270,13 +283,16 @@ static void *watcher_thread(void *unused)
 			if (c->pid > 0) {
 				int state = poll_child(c->pid);
 				if (state >= 0) {
-					c->pid = 0; /* the sh is reaped */
-					if (state == 0)
-						answer = 0; /* it could not start the opener */
+					c->pid = 0; /* reaped */
+					if (c->fd < 0)
+						answer = state; /* the opener itself has answered */
+					else if (state == 0)
+						answer = 0; /* the sh could not start the opener */
 				}
 			}
 			if (answer < 0 && !c->told) {
-				answer = read_status(c->fd);
+				if (c->fd >= 0)
+					answer = read_status(c->fd);
 				/* an xdg-open that runs the browser itself stays alive: still running this long counts as
 				 * opened, so a failure it reports later is not shown (by design: after 10 s the person has
 				 * either seen the page or left) */
@@ -327,6 +343,8 @@ void pl_help_open_shutdown(void)
  * to reap. */
 static enum pl_help_open_result answer_here(pid_t pid, int fd)
 {
+	if (fd < 0) /* started directly: its own answer, or it is ended so that it is reaped */
+		return reap_within(pid, KILL_AFTER_MS) == 1 ? PL_HELP_OPEN_DONE : PL_HELP_OPEN_FAILED;
 	enum pl_help_open_result result = PL_HELP_OPEN_FAILED;
 	if (reap_within(pid, KILL_AFTER_MS) == 1) {
 		result = PL_HELP_OPEN_DONE;
@@ -345,38 +363,83 @@ static enum pl_help_open_result answer_here(pid_t pid, int fd)
 	return result;
 }
 
-/* program's path as a PATH search finds it (as posix_spawnp would), into buf; false: it is not there. So a missing
- * opener fails at once, as before the sh stood between. */
+/* A regular file this process may run (a directory's x bit only allows searching it) */
+static bool runnable(const char *path)
+{
+	struct stat st;
+	return stat(path, &st) == 0 && S_ISREG(st.st_mode) && access(path, X_OK) == 0;
+}
+
+/* program's path as a PATH search finds it, into buf; false: it is not there. So a missing opener fails at once, as
+ * before the sh stood between. As posix_spawnp, a directory or a file that cannot run is passed over; unlike it, an
+ * empty PATH entry (the working directory) is skipped. */
 static bool find_program(const char *program, char *buf, size_t size)
 {
+	if (!program[0])
+		return false;
 	if (strchr(program, '/'))
-		return (size_t)snprintf(buf, size, "%s", program) < size && access(buf, X_OK) == 0;
+		return (size_t)snprintf(buf, size, "%s", program) < size && runnable(buf);
 	const char *path = getenv("PATH");
 	if (!path || !path[0])
 		path = "/usr/bin:/bin";
 	for (;;) {
 		const char *end = strchr(path, ':');
 		size_t len = end ? (size_t)(end - path) : strlen(path);
-		int n = len ? snprintf(buf, size, "%.*s/%s", (int)len, path, program)
-			    : snprintf(buf, size, "%s", program);
-		if (n > 0 && (size_t)n < size && access(buf, X_OK) == 0)
-			return true;
+		if (len) {
+			int n = snprintf(buf, size, "%.*s/%s", (int)len, path, program);
+			if (n > 0 && (size_t)n < size && runnable(buf))
+				return true;
+		}
 		if (!end)
 			return false;
 		path = end + 1;
 	}
 }
 
-/* Starts /bin/sh with OPENER_SCRIPT for the opener at path; *status_fd: the status pipe's read end. -1: not started. */
+/* A pipe whose ends do not leak into anything else OBS starts (the sh gets the write end as fd 3: dup2 clears the
+ * flag), the read end non-blocking. Linux makes both close-on-exec atomically; macOS has no pipe2, so another thread starting
+ * a program in that instant could inherit an end, which at worst keeps a status pipe open longer. */
+static bool make_pipe(int fds[2])
+{
+#ifdef __linux__
+	if (pipe2(fds, O_CLOEXEC) != 0)
+		return false;
+#else
+	if (pipe(fds) != 0)
+		return false;
+	fcntl(fds[0], F_SETFD, FD_CLOEXEC);
+	fcntl(fds[1], F_SETFD, FD_CLOEXEC);
+#endif
+	fcntl(fds[0], F_SETFL, O_NONBLOCK);
+	return true;
+}
+
+/* The spawn attributes for every program this file starts: the signals the sh and its subshell rely on (they wait for
+ * their own children and write to the pipe) at their defaults whatever OBS ignores, and no signal blocked whatever the
+ * clicking thread blocks. OBS's own handling is not touched. */
+static bool init_attr(posix_spawnattr_t *attr)
+{
+	if (posix_spawnattr_init(attr) != 0)
+		return false;
+	sigset_t defaults, none;
+	sigemptyset(&defaults);
+	sigaddset(&defaults, SIGCHLD);
+	sigaddset(&defaults, SIGPIPE);
+	sigemptyset(&none);
+	if (posix_spawnattr_setsigdefault(attr, &defaults) == 0 && posix_spawnattr_setsigmask(attr, &none) == 0 &&
+	    posix_spawnattr_setflags(attr, POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK) == 0)
+		return true;
+	posix_spawnattr_destroy(attr);
+	return false;
+}
+
+/* Starts /bin/sh with OPENER_SCRIPT for the opener at path; *status_fd: the status pipe's read end. Without /bin/sh the
+ * opener is started directly, *status_fd -1. -1: not started. */
 static pid_t spawn_opener(const char *path, const char *url, int *status_fd)
 {
 	int fds[2];
-	if (pipe(fds) != 0)
+	if (!make_pipe(fds))
 		return -1;
-	/* neither end leaks into anything else OBS starts; the sh gets the write end as fd 3 (dup2 clears the flag) */
-	fcntl(fds[0], F_SETFD, FD_CLOEXEC);
-	fcntl(fds[1], F_SETFD, FD_CLOEXEC);
-	fcntl(fds[0], F_SETFL, O_NONBLOCK);
 	int write_fd = fds[1];
 	if (write_fd == 3) {
 		/* dup2 onto itself would keep FD_CLOEXEC: move it out of the way first */
@@ -388,33 +451,35 @@ static pid_t spawn_opener(const char *path, const char *url, int *status_fd)
 		}
 	}
 	pid_t pid = -1;
-	bool started = false;
+	int err = -1;
 	posix_spawn_file_actions_t actions;
 	posix_spawnattr_t attr;
-	if (posix_spawn_file_actions_init(&actions) == 0) {
-		if (posix_spawnattr_init(&attr) == 0) {
-			/* the sh and its subshell wait for their own children and write to the pipe: whatever OBS ignores,
-			 * these two are at their defaults there (OBS's own handling is not touched) */
-			sigset_t defaults;
-			sigemptyset(&defaults);
-			sigaddset(&defaults, SIGCHLD);
-			sigaddset(&defaults, SIGPIPE);
-			char *argv[] = {(char *)"sh", (char *)"-c", (char *)OPENER_SCRIPT,
-					(char *)path, (char *)url,  NULL};
-			started = posix_spawn_file_actions_adddup2(&actions, write_fd, 3) == 0 &&
-				  posix_spawnattr_setsigdefault(&attr, &defaults) == 0 &&
-				  posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGDEF) == 0 &&
-				  posix_spawn(&pid, "/bin/sh", &actions, &attr, argv, PL_ENVIRON) == 0;
-			posix_spawnattr_destroy(&attr);
-		}
+	bool have_attr = init_attr(&attr);
+	if (have_attr && posix_spawn_file_actions_init(&actions) == 0) {
+		char *argv[] = {(char *)"sh", (char *)"-c", (char *)OPENER_SCRIPT, (char *)path, (char *)url, NULL};
+		err = posix_spawn_file_actions_adddup2(&actions, write_fd, 3);
+		if (err == 0)
+			err = posix_spawn(&pid, "/bin/sh", &actions, &attr, argv, PL_ENVIRON);
 		posix_spawn_file_actions_destroy(&actions);
 	}
 	close(write_fd);
-	if (!started) {
-		close(fds[0]);
-		return -1;
+	if (err == 0) {
+		if (have_attr)
+			posix_spawnattr_destroy(&attr);
+		*status_fd = fds[0];
+		return pid;
 	}
-	*status_fd = fds[0];
+	close(fds[0]);
+	if (have_attr && err == ENOENT) {
+		/* no /bin/sh: the opener itself, as this module started it before the sh stood between */
+		char *argv[] = {(char *)path, (char *)url, NULL};
+		err = posix_spawn(&pid, path, NULL, &attr, argv, PL_ENVIRON);
+	}
+	if (have_attr)
+		posix_spawnattr_destroy(&attr);
+	if (err != 0)
+		return -1;
+	*status_fd = -1;
 	return pid;
 }
 

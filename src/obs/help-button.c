@@ -23,6 +23,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include <string.h>
 
 #include <util/bmem.h>
+#include <util/platform.h>
 #include <util/dstr.h>
 #include <plugin-support.h>
 
@@ -30,7 +31,9 @@ with this program. If not, see <https://www.gnu.org/licenses/>
  * source to keep it in, no window to rebuild) until the next Properties without a source show it. "" when none. */
 static pthread_mutex_t g_sourceless_mutex = PTHREAD_MUTEX_INITIALIZER;
 static char g_sourceless_failed_url[512];
+static uint64_t g_sourceless_failed_ns; /* when it was kept (os_gettime_ns): an old one is dropped */
 static unsigned g_sourceless_wait_ms = PL_HELP_SOURCELESS_WAIT_MS;
+static unsigned g_sourceless_max_age_ms = PL_HELP_SOURCELESS_MAX_AGE_MS;
 
 #ifdef PL_HELP_TEST_HOOKS
 static pl_help_opener_fn g_opener_for_test = NULL;
@@ -49,6 +52,11 @@ void pl_help_button_set_rebuild_observer_for_test(void (*observer)(void))
 void pl_help_button_set_sourceless_wait_ms_for_test(unsigned ms)
 {
 	g_sourceless_wait_ms = ms ? ms : PL_HELP_SOURCELESS_WAIT_MS;
+}
+
+void pl_help_button_set_sourceless_max_age_ms_for_test(unsigned ms)
+{
+	g_sourceless_max_age_ms = ms ? ms : PL_HELP_SOURCELESS_MAX_AGE_MS;
 }
 #endif
 
@@ -75,6 +83,7 @@ static void set_failed_url(struct pl_help_button *b, const char *url)
 	if (!b) {
 		pthread_mutex_lock(&g_sourceless_mutex);
 		snprintf(g_sourceless_failed_url, sizeof(g_sourceless_failed_url), "%s", url ? url : "");
+		g_sourceless_failed_ns = os_gettime_ns();
 		pthread_mutex_unlock(&g_sourceless_mutex);
 		return;
 	}
@@ -90,7 +99,9 @@ static char *take_failed_url(struct pl_help_button *b)
 	char *url = NULL;
 	if (!b) {
 		pthread_mutex_lock(&g_sourceless_mutex);
-		if (g_sourceless_failed_url[0])
+		/* kept longer than that: it no longer belongs to the click the person remembers */
+		if (g_sourceless_failed_url[0] &&
+		    os_gettime_ns() - g_sourceless_failed_ns <= (uint64_t)g_sourceless_max_age_ms * 1000000U)
 			url = bstrdup(g_sourceless_failed_url);
 		g_sourceless_failed_url[0] = '\0';
 		pthread_mutex_unlock(&g_sourceless_mutex);
@@ -203,6 +214,7 @@ static void help_wait_done(void *ctx, bool ok)
 			os_event_signal(w->answered); /* under the mutex: the click frees w only after taking it */
 		} else if (!ok) {
 			snprintf(g_sourceless_failed_url, sizeof(g_sourceless_failed_url), "%s", w->url);
+			g_sourceless_failed_ns = os_gettime_ns();
 		}
 		pthread_mutex_unlock(&g_sourceless_mutex);
 		if (abandoned)
