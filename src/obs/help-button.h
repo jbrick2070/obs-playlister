@@ -28,8 +28,9 @@ with this program. If not, see <https://www.gnu.org/licenses/>
  * address here and calls obs_source_update_properties: OBS queues the rebuild to the Properties window's thread, and
  * the rebuilt window shows the row once (the address is taken when it is shown, so reopening Properties hides it).
  * Properties without a source have nothing to rebuild: their click waits up to PL_HELP_SOURCELESS_WAIT_MS for the
- * opener's answer and shows a failure in the same window; a failure reported after that is kept and shown, once, by the
- * next Properties without a source opened within PL_HELP_SOURCELESS_MAX_AGE_MS. */
+ * opener's answer and shows a failure in the same window; with no answer by then, the same row says "If no web browser
+ * opens, the help is at <address>" (HelpIfNoBrowser, a plain info text), so a later failure needs no window of its own
+ * (it is logged). */
 
 #include <obs-module.h>
 #include <util/threading.h>
@@ -47,8 +48,6 @@ extern "C" {
  * 100 to 400 ms (xdg-open may try gio, kde-open and $BROWSER in turn before it fails), so 500 ms catches them without
  * holding the window long. */
 #define PL_HELP_SOURCELESS_WAIT_MS 500U
-/* ... and how long a failure reported after that waits to be shown before it is dropped (ms) */
-#define PL_HELP_SOURCELESS_MAX_AGE_MS 30000U
 
 struct pl_help_button {
 	obs_source_t *source; /* the source the rows belong to (not a reference: the button lives inside its data) */
@@ -76,8 +75,13 @@ void pl_help_button_set_opener_for_test(pl_help_opener_fn opener);
 void pl_help_button_set_rebuild_observer_for_test(void (*observer)(void));
 /* The tests: how long a click in Properties without a source waits for the opener (0: PL_HELP_SOURCELESS_WAIT_MS). */
 void pl_help_button_set_sourceless_wait_ms_for_test(unsigned ms);
-/* The tests: how long such a later failure stays to be shown (0: PL_HELP_SOURCELESS_MAX_AGE_MS). */
-void pl_help_button_set_sourceless_max_age_ms_for_test(unsigned ms);
+/* The tests: how many clicks' hand-overs to the opener's watcher are not freed yet (0 once every answer is in). */
+long pl_help_button_waits_live_for_test(void);
+/* The tests: the references held on the hand-over ctx (the click's and help_wait_done's). Only for a ctx known to be
+ * alive (pl_help_button_waits_live_for_test says so first). */
+long pl_help_button_wait_refs_for_test(void *ctx);
+/* The tests: the event a click in Properties without a source waits on cannot be made (os_event_init fails). */
+void pl_help_button_fail_event_init_for_test(bool fail);
 #endif
 
 #ifdef __cplusplus

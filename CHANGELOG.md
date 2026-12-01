@@ -28,14 +28,15 @@ None of it has been tested by hand in a live OBS yet (TESTING.md).
   it reports after that is not shown), one thread watches every opener however often Help is clicked, OBS waits for
   no Help opener when it unloads Playlister, and an opener is not left behind as a zombie process, even after
   Playlister is unloaded (on any system that reaps orphaned processes, as desktops do). In Properties without a source
-  (nothing to redraw later), Help waits up to half a second for the opener's answer, and a later failure shows the
-  next time such Properties open, within 30 seconds. New texts `Help`, `Help.Tooltip` and `HelpNoBrowser` in all 13
-  languages, with OBS's own word for Help (as its Help menu: Italian *Aiuto*, Dutch *Hulp*).
+  (nothing to redraw later), Help waits up to half a second for the opener's answer; with no answer by then, the same
+  line reads "If no web browser opens, the help is at" the address. New texts `Help`, `Help.Tooltip`, `HelpNoBrowser`
+  and `HelpIfNoBrowser` in all 13 languages, with OBS's own word for Help (as its Help menu: Italian *Aiuto*, Dutch *Hulp*).
 - `tests/vectors/help-lang.tsv`, the Fadester suite's shared language vectors (the same file in streamdeck-fadester and
   midi-fadester, checked by its SHA-256), and the tests `test-help` (vectors, page URL, the opener's child reported
   and reaped on macOS and Linux, the 10-second rule, unload), `test-help-button` (the rows on a headless libobs: a
-  failure at once, a later failure rebuilding Properties through the source's weak reference, a later failure in
-  Properties without a source; run under Xvfb in the Linux CI jobs), `check-help-label`
+  failure at once, a later failure rebuilding Properties through the source's weak reference, Properties without a
+  source with an answer and with none yet, an opener that answers before it returns; run under Xvfb in the Linux CI
+  jobs), `check-help-label`
   (Help in OBS's words) and `check-help-row`.
 - OBS's Plugin Manager metadata (`manifest.json`: name, version, description) in the macOS bundle and the Linux data
   folder too, as on Windows, each with its own platform (`os_arch`: `windows-x64`, `macos-universal`, `linux-x86_64`
