@@ -344,3 +344,34 @@ foreach(
   )
   set_tests_properties(check-locale-files-catches-${_name} PROPERTIES PASS_REGULAR_EXPRESSION "${_expected}")
 endforeach()
+
+# OBS's Plugin Manager metadata the build made (manifest.json), with this platform's os_arch; and the check catches an
+# unfilled variable and missing keys
+if(OS_WINDOWS)
+  set(_manifest_os_arch "^windows-x64$")
+elseif(OS_MACOS)
+  set(_manifest_os_arch "^macos-(universal|arm64|x86_64)$")
+else()
+  set(_manifest_os_arch "^linux-[a-z0-9_]+$")
+endif()
+add_test(
+  NAME check-manifest
+  COMMAND
+    "${CMAKE_COMMAND}" "-DMANIFEST=${CMAKE_BINARY_DIR}/manifest.json" "-DEXPECT_VERSION=${PLUGIN_VERSION}"
+    "-DEXPECT_OS_ARCH_REGEX=${_manifest_os_arch}" -P "${CMAKE_CURRENT_SOURCE_DIR}/check-manifest.cmake"
+)
+add_test(
+  NAME check-manifest-catches-unfilled
+  COMMAND
+    "${CMAKE_COMMAND}" "-DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/check-manifest.cmake"
+    "-DSCRIPT_ARGS=-DMANIFEST=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/manifest-unfilled.json|||-DEXPECT_VERSION=0.0.1|||-DEXPECT_OS_ARCH_REGEX=."
+    "-DEXPECT=@PLUGIN_VERSION@ was not filled in" -P "${CMAKE_CURRENT_SOURCE_DIR}/expect-failure.cmake"
+)
+add_test(
+  NAME check-manifest-catches-missing-keys
+  COMMAND
+    "${CMAKE_COMMAND}" "-DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/check-manifest.cmake"
+    "-DSCRIPT_ARGS=-DMANIFEST=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/manifest-incomplete.json|||-DEXPECT_VERSION=0.0.2|||-DEXPECT_OS_ARCH_REGEX=^macos-"
+    "-DEXPECT=urls.support is missing|||has_icon is not true or false|||version is 0.0.1, expected 0.0.2|||os_arch is windows-x64"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/expect-failure.cmake"
+)

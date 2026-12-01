@@ -1,0 +1,7 @@
+{
+    "display_name": "Playlister",
+    "id": "obs-playlister",
+    "name": "obs-playlister",
+    "version": "@PLUGIN_VERSION@",
+    "description": "x"
+}
