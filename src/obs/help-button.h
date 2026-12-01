@@ -77,6 +77,11 @@ void pl_help_button_set_rebuild_observer_for_test(void (*observer)(void));
 void pl_help_button_set_sourceless_wait_ms_for_test(unsigned ms);
 /* The tests: how many clicks' hand-overs to the opener's watcher are not freed yet (0 once every answer is in). */
 long pl_help_button_waits_live_for_test(void);
+/* The tests: the references held on the hand-over ctx (the click's and help_wait_done's). Only for a ctx known to be
+ * alive (pl_help_button_waits_live_for_test says so first). */
+long pl_help_button_wait_refs_for_test(void *ctx);
+/* The tests: the event a click in Properties without a source waits on cannot be made (os_event_init fails). */
+void pl_help_button_fail_event_init_for_test(bool fail);
 #endif
 
 #ifdef __cplusplus

@@ -35,6 +35,7 @@ static unsigned g_sourceless_wait_ms = PL_HELP_SOURCELESS_WAIT_MS;
 static pl_help_opener_fn g_opener_for_test = NULL;
 static void (*g_rebuild_observer_for_test)(void) = NULL;
 static volatile long g_waits_live; /* struct help_wait made and not freed yet */
+static bool g_fail_event_init_for_test;
 
 void pl_help_button_set_opener_for_test(pl_help_opener_fn opener)
 {
@@ -54,6 +55,11 @@ void pl_help_button_set_sourceless_wait_ms_for_test(unsigned ms)
 long pl_help_button_waits_live_for_test(void)
 {
 	return os_atomic_load_long(&g_waits_live);
+}
+
+void pl_help_button_fail_event_init_for_test(bool fail)
+{
+	g_fail_event_init_for_test = fail;
 }
 #endif
 
@@ -205,6 +211,13 @@ static void release_wait(struct help_wait *w)
 	bfree(w);
 }
 
+#ifdef PL_HELP_TEST_HOOKS
+long pl_help_button_wait_refs_for_test(void *ctx)
+{
+	return os_atomic_load_long(&((struct help_wait *)ctx)->refs);
+}
+#endif
+
 /* The opener has exited, or counts as having opened (a background thread). When it failed and the source is still
  * there, the address is kept and the source's Properties are built again with it. The strong reference taken here may
  * turn out to be the last one: releasing it is safe on any thread, as libobs defers the destroy to its destruction
@@ -236,6 +249,16 @@ static void help_wait_done(void *ctx, bool ok)
 	release_wait(w); /* the opener's reference */
 }
 
+/* Properties without a source: the event the click waits on (os_event_init's result) */
+static int init_answered(struct help_wait *w)
+{
+#ifdef PL_HELP_TEST_HOOKS
+	if (g_fail_event_init_for_test)
+		return -1;
+#endif
+	return os_event_init(&w->answered, OS_EVENT_TYPE_MANUAL);
+}
+
 /* Properties without a source: waits up to g_sourceless_wait_ms for the opener's answer */
 static enum row_state wait_here(struct help_wait *w)
 {
@@ -256,8 +279,8 @@ static bool help_clicked(obs_properties_t *props, obs_property_t *property, void
 	w->button = b;
 	if (b)
 		w->source = obs_source_get_weak_source(b->source);
-	else if (os_event_init(&w->answered, OS_EVENT_TYPE_MANUAL) != 0)
-		w->answered = NULL; /* no event: a later failure is only logged */
+	else if (init_answered(w) != 0)
+		w->answered = NULL; /* no event: no wait, the address shows at once (ROW_PENDING) */
 	obs_log(LOG_INFO, "Help: opening %s", w->url);
 
 	obs_property_t *row = obs_properties_get(props, PL_HELP_NO_BROWSER_PROPERTY);
@@ -278,10 +301,10 @@ static bool help_clicked(obs_properties_t *props, obs_property_t *property, void
 	if (result == PL_HELP_OPEN_FAILED) {
 		obs_log(LOG_WARNING, "Help: no web browser opened; the help is at %s", w->url);
 		state = ROW_FAILED; /* shown now: nothing waits to be shown later */
-	} else if (result == PL_HELP_OPEN_WAITING && w->answered) {
-		/* failed while the click waited (logged by help_wait_done), or no answer yet: either way the address shows in
-		 * this window, as nothing can rebuild it later */
-		state = wait_here(w);
+	} else if (result == PL_HELP_OPEN_WAITING && !b) {
+		/* failed while the click waited (logged by help_wait_done), or no answer yet (or no event to wait on): either
+		 * way the address shows in this window, as nothing can rebuild it later */
+		state = w->answered ? wait_here(w) : ROW_PENDING;
 	}
 	show_row(row, state, w->url);
 	release_wait(w); /* the click's */

@@ -148,6 +148,7 @@ static unsigned g_late_delay_ms = 20;
 /* the opener's answer comes before it returns (help-open.c's watcher may answer between handing the opener over and
  * the return): wait is called here, on the clicking thread */
 static bool g_answer_before_return;
+static volatile long g_answered_before_return; /* how often the ownership checks above ran */
 
 static enum pl_help_open_result stand_in_opener(const char *url, pl_help_wait_fn wait, void *ctx)
 {
@@ -155,7 +156,15 @@ static enum pl_help_open_result stand_in_opener(const char *url, pl_help_wait_fn
 	if (g_result != PL_HELP_OPEN_WAITING)
 		return g_result;
 	if (g_answer_before_return) {
+		/* ownership before and after the answer, checked here, before the opener returns: the click and the answer
+		 * each hold a reference; after the answer the click's is still held. The live count is read first, as it
+		 * reads nothing of ctx (no other hand-over is alive in that part of the test). */
+		assert(pl_help_button_waits_live_for_test() == 1);
+		assert(pl_help_button_wait_refs_for_test(ctx) == 2);
 		wait(ctx, g_late_ok);
+		assert(pl_help_button_waits_live_for_test() == 1); /* not freed: the click still reads it */
+		assert(pl_help_button_wait_refs_for_test(ctx) == 1);
+		os_atomic_inc_long(&g_answered_before_return);
 		return PL_HELP_OPEN_WAITING;
 	}
 	struct late *l = bzalloc(sizeof(*l));
@@ -376,7 +385,30 @@ int main(void)
 	assert(pl_help_button_waits_live_for_test() == 0);
 	obs_properties_destroy(props);
 	g_answer_before_return = false;
+	assert(os_atomic_load_long(&g_answered_before_return) == 4);
 	assert(os_atomic_load_long(&g_late_threads_done) == 7); /* no stand-in thread was started for these */
+
+	/* without a source, the event to wait on cannot be made (Codex 6.1 confirm review): no wait, the address shows at
+	 * once as pending, and the later answer frees the hand-over */
+	pl_help_button_fail_event_init_for_test(true);
+	props = obs_get_source_properties("pl_test_help_source");
+	help = obs_properties_get(props, PL_HELP_PROPERTY);
+	g_late_ok = false;
+	g_late_delay_ms = 20;
+	assert(obs_property_button_clicked(help, NULL));
+	assert(obs_property_visible(row_of(props)));
+	assert(strcmp(obs_property_description(row_of(props)), ROW_PENDING_DE) == 0);
+	assert(obs_property_text_info_type(row_of(props)) == OBS_TEXT_INFO_NORMAL);
+	wait_for(&g_late_threads_done, 8);
+	assert(pl_help_button_waits_live_for_test() == 0);
+	/* the opener fails at once: still the warning, as before */
+	g_result = PL_HELP_OPEN_FAILED;
+	assert(obs_property_button_clicked(help, NULL));
+	assert(strcmp(obs_property_description(row_of(props)), ROW_DE) == 0);
+	assert(obs_property_text_info_type(row_of(props)) == OBS_TEXT_INFO_WARNING);
+	obs_properties_destroy(props);
+	pl_help_button_fail_event_init_for_test(false);
+	assert(os_atomic_load_long(&g_rebuilds_asked) == 2); /* nothing without a source asked for a rebuild */
 
 	/* a translation with &, quotes, < and > reaches OBS's label escaped, so the label shows it as written and only the
 	 * address is a link */
