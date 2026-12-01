@@ -35,8 +35,8 @@ None of it has been tested by hand in a live OBS yet (TESTING.md).
 
 ### Changed
 
-- Version 1.6.0, with every other product of the Fadester suite (`buildspec.json`; Properties ends with
-  "Playlister 1.6.0").
+- Version 1.6.0, with every other product of the Fadester suite (`buildspec.json`; the version line near the end of
+  Properties reads "Playlister 1.6.0", followed only by the Help button).
 - Arch Linux: `packaging/arch/PKGBUILD` builds release 1.5.1, now that it is published. It moves to 1.6.0 in a commit
   of its own once 1.6.0 is published, so the tag 1.6.0 itself still carries the 1.5.1 package file.
 

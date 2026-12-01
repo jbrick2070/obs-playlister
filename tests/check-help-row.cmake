@@ -60,7 +60,7 @@ foreach(
     "MultiByteToWideChar(CP_UTF8"
     "_NSGetEnviron()"
     "posix_spawn(&pid, \"/bin/sh\""
-        "POSIX_SPAWN_SETSIGDEF"
+    "POSIX_SPAWN_SETSIGDEF"
     "POSIX_SPAWN_SETSIGMASK"
     "3>&-"
     "O_CLOEXEC"

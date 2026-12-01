@@ -97,7 +97,7 @@ extern char **environ;
 
 /* Run by /bin/sh -c with the opener's path as $0 and the address as $1. The opener runs in a subshell in the
  * background, so the sh this module starts exits at once and is reaped here; the subshell, and through it the opener,
-  * then belong to init (or the session's subreaper), which reaps them whenever they end. So nothing this module starts
+ * then belong to init (or the session's subreaper), which reaps them whenever they end. So nothing this module starts
  * becomes its zombie, even long after the module is unloaded (on a system whose init reaps orphans, as every desktop
  * does). The subshell writes the opener's exit status to fd 3, a pipe this module reads; the opener itself does not get
  * fd 3 (3>&-: a browser it starts never holds the pipe), and a status written after this module stopped listening ends

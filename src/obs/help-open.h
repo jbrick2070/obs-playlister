@@ -21,7 +21,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 /* Opens a web page in the default browser in one click, without Qt and without OBS's "Open this link?" question
  * (design v2 A6). Windows: ShellExecuteW, whose answer is known at once. macOS: "open"; Linux: "xdg-open" (a Flatpak
  * OBS forwards it through the portal). The opener is found in PATH first (a missing one fails at once), then started
-  * through /bin/sh in a background subshell (posix_spawn): the sh exits at once and is reaped here, and the subshell
+ * through /bin/sh in a background subshell (posix_spawn): the sh exits at once and is reaped here, and the subshell
  * and the opener belong to init (or the session's subreaper) from then on, so nothing this module starts becomes a
  * zombie, even after module unload in a host that stays alive, wherever orphans are reaped (every desktop system;
  * Flatpak's sandbox too). Without /bin/sh the opener is started directly, reaped while the module is loaded, and left
