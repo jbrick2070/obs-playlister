@@ -280,7 +280,7 @@ OBS yet (TESTING.md: "Second pass", "Third pass" and "macOS").
   2026-11-16 an earlier CI build (0.5.1) of the port was installed in OBS 33.0.1 on an Apple
   Silicon Mac (M6, macOS 27.3) and checked: it loads, a Playlister source is
   created, and OBS quits with 0 memory leaks. The
-  hands-on checks (TESTING.md, M.1 to M.17) are still to come.
+  hands-on checks (TESTING.md, M.1 to M.16) are still to come.
 - macOS folder rows: changes are seen through FSEvents, renames keep the
   playing item (also a file renamed twice in a row), Finder-hidden files are
   left out, iCloud Drive files that are not downloaded are listed but never
