@@ -37,6 +37,9 @@ None of it has been tested by hand in a live OBS yet (TESTING.md).
   failure at once, a later failure rebuilding Properties through the source's weak reference, a later failure in
   Properties without a source; run under Xvfb in the Linux CI jobs), `check-help-label`
   (Help in OBS's words) and `check-help-row`.
+- OBS's Plugin Manager metadata (`manifest.json`: name, version, description) in the macOS bundle and the Linux data
+  folder too, as on Windows, each with its own platform (`os_arch`: `windows-x64`, `macos-universal`, `linux-x86_64`
+  or `linux-aarch64`).
 
 ### Changed
 

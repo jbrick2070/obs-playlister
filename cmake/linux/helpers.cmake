@@ -45,6 +45,19 @@ function(set_target_properties_plugin target)
 
   target_install_resources(${target})
 
+  # OBS 32+ Plugin Manager metadata: libobs reads manifest.json from the module's data folder,
+  # share/obs/obs-plugins/<target>
+  string(TOLOWER "${CMAKE_SYSTEM_PROCESSOR}" _plugin_cpu)
+  if(_plugin_cpu MATCHES "^(x86_64|amd64)$")
+    set(PLUGIN_OS_ARCH "linux-x86_64")
+  elseif(_plugin_cpu MATCHES "^(aarch64|arm64)$")
+    set(PLUGIN_OS_ARCH "linux-aarch64")
+  else()
+    set(PLUGIN_OS_ARCH "linux-${_plugin_cpu}")
+  endif()
+  configure_file(cmake/common/manifest.json.in "${CMAKE_CURRENT_BINARY_DIR}/manifest.json" @ONLY)
+  target_add_resource(${target} "${CMAKE_CURRENT_BINARY_DIR}/manifest.json")
+
   get_target_property(target_sources ${target} SOURCES)
   set(target_ui_files ${target_sources})
   list(FILTER target_ui_files INCLUDE REGEX ".+\\.(ui|qrc)")
