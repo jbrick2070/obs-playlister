@@ -17,8 +17,11 @@ How [Playlister](../README.md) reads a playlist from a web address. Back to [Opt
   valid in the one it names.
 - **Proxy:** Playlister uses the proxy the environment names (`http_proxy` for http addresses, `https_proxy` for
   https, `all_proxy` for either that has none of its own, `no_proxy` for hosts to reach directly), for each
-  address of a redirect chain by itself. With none named, Windows uses the system's proxy settings (but reaches a
-  host named in `no_proxy` directly); macOS and Linux use none.
+  address of a redirect chain by itself. With none named, Windows uses the system's proxy settings (but reaches the
+  list address directly when `no_proxy` names its host; addresses a redirect leads to follow the system's
+  settings); macOS and Linux use none.
+- **Proxy values on Windows** must be `host:port` or `http://host:port`. A value with another scheme (`https://`,
+  `socks5://`) or a user name in it is passed over.
 - **`no_proxy` on Windows** takes host names and addresses (IPv6 bare or in brackets), with or without a port, and
   `*` for every host. A port is compared with the list address's own, not with one a redirect leads to. Address
   ranges such as `10.0.0.0/8` are not supported there.

@@ -67,7 +67,7 @@ Linux x86_64 (Ubuntu or Arch, below) needs OBS 32.2 or later: the OBS Project's 
   does not report changes made there by other machines.
 
 > **Mac users, please read.** The macOS build is new. Its tests pass automatically on every change, and on
-> 2026-11-17 it was checked in OBS 33.0.1 on an Apple Silicon Mac (M6, macOS 27.3): it loads, a Playlister source
+> 2026-11-16 it was checked in OBS 33.0.1 on an Apple Silicon Mac (M6, macOS 27.3): it loads, a Playlister source
 > is created, and OBS quits with 0 memory leaks. The full hands-on test is still to come; please report what you
 > find.
 
@@ -115,10 +115,10 @@ an .m3u, .m3u8 or .pls list, or **web address**) and how it is doing.
 | `3 changes waiting` | **Freeze the list during playback** is on (see [Options](#options)). |
 | `1 file could not be played (clip-07.mp4)` | Names the first three such files; they are skipped. |
 | `could not be played (missing, moved, or not a format OBS can play)` | It ended before anything played. Skipped; the next item plays. |
-| `took too long to start (slow drive or address)` | Nothing played within 5 seconds (15 seconds for an address or a file on a network share). Skipped. |
+| `took too long to start (slow drive or address)` | Nothing played within 5 seconds (15 seconds for an address or a `\\server\share` path; a mapped drive or mounted share counts as local). Skipped. |
 | an error, such as `folder not found, or not a folder; checking again every 10 s` | It says what happens next. |
 | `using the list read at <date and time>` | The list cannot be read now; the last good one keeps playing. |
-| `37 items to play` (after the rows) | With more than one row: what the list plays as it stands (a `5 of 40 files` folder counts 5; failed items do not count). Left out while a row is still being read, cannot be read, or plays the last list it could read. |
+| `37 items to play` (after the rows) | With more than one row and 2 or more items: what the list plays as it stands (a `5 of 40 files` folder counts 5; failed items do not count). Left out while a folder or playlist row is still being read, cannot be read, or plays the last list it could read, and after you change the rows until you press **Refresh**. |
 | a last line that nothing can play | Playback stops. Fix the rows marked above it, or select the source and press Play in the source toolbar under the preview. |
 | `Waiting: plays when its scene is in Program.` | The list is fine; the source is simply not on air. |
 | `new; press Refresh for its status` | A row you just added. |

@@ -6,6 +6,11 @@ version numbers are the ones in `buildspec.json`.
 
 ## [Unreleased]
 
+### Fixed
+
+- Windows: **Now playing** showed the `\\?\` form of a path while an item that had left its folder's list played
+  on; it now shows the path without it, as Next and the Play item list do.
+
 ## [1.6.0] - 2026-11-29
 
 Fadester 1.6.0: easier to start, easier to understand. Setup, the apps and the help now walk you from install to your
@@ -252,7 +257,7 @@ OBS yet (TESTING.md: "Second pass", "Third pass" and "macOS").
 - A file being recorded or copied into a watched folder no longer makes
   Playlister list the whole folder twice a second. It waits for half a second
   of quiet, and at most 5 seconds.
-- Lock list at start: holding back a change in a list of tens of thousands of
+- **Freeze the list during playback**: holding back a change in a list of tens of thousands of
   entries no longer costs about a second on every update.
 
 ### Changed (tests)
@@ -272,9 +277,9 @@ OBS yet (TESTING.md: "Second pass", "Third pass" and "macOS").
   `~/Library/Application Support/obs-studio/plugins/`) and a `.tar.xz` with
   the same `obs-playlister.plugin`. Both are unsigned and not notarized; README
   says how to open them. The tests run on a macOS runner on every push. On
-  2026-11-17 the build was installed in OBS 33.0.1 on an Apple Silicon Mac
-  (M6, macOS 27.3) and checked: it loads, its vendor requests answer, a
-  Playlister source is created, and OBS quits with 0 memory leaks. The
+  2026-11-16 a CI build of the port was installed in OBS 33.0.1 on an Apple
+  Silicon Mac (M6, macOS 27.3) and checked: it loads, a Playlister source is
+  created, and OBS quits with 0 memory leaks. The
   hands-on checks (TESTING.md, M.1 to M.16) are still to come.
 - macOS folder rows: changes are seen through FSEvents, renames keep the
   playing item (also a file renamed twice in a row), Finder-hidden files are

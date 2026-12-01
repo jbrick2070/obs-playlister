@@ -74,5 +74,5 @@ calldata_free(&cd);
 
 The source id is `obs_playlister_source`. To see the setting keys, use
 [obs_data_get_json](https://docs.obsproject.com/reference-settings#c.obs_data_get_json) on the source's settings
-or look at the scene collection JSON. The order of a folder is saved as `sort_key` (0 date, 1 name, 2 as listed)
+or look at the scene collection JSON. The order of a folder is saved as `sort_key` (0 as listed, 1 name, 2 date)
 and `sort_descending`; the Order list of Properties follows them.
