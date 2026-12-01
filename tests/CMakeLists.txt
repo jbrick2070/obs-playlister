@@ -155,21 +155,23 @@ if(NOT WIN32 AND NOT OS_MACOS)
 endif()
 # Help, its tooltip and the two no-browser lines say Help as OBS's Help menu does, in all 13 languages; a wrong word
 # and a missing text are reported (fixtures/help-label-bad: Italian "Guida", a Dutch file without Help.Tooltip, a
-# Spanish one without HelpIfNoBrowser, and German with spaces around "=", which passes)
+# Spanish one without HelpIfNoBrowser, and three that pass: German with spaces around "=", Turkish and Russian with
+# the word in lower case mid-sentence)
 add_test(
   NAME check-help-label
   COMMAND
     "${CMAKE_COMMAND}" "-DLOCALE_DIR=${CMAKE_SOURCE_DIR}/data/locale" -P
     "${CMAKE_CURRENT_SOURCE_DIR}/check-help-label.cmake"
 )
-# a non-zero exit, the three faults reported in any order, and nothing about the German file (expect-failure.cmake)
+# a non-zero exit, the three faults reported in any order, and nothing about the German, Turkish or Russian file
+# (expect-failure.cmake)
 add_test(
   NAME check-help-label-catches-a-wrong-word
   COMMAND
     "${CMAKE_COMMAND}" "-DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/check-help-label.cmake"
     "-DSCRIPT_ARGS=-DLOCALE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/help-label-bad"
     "-DEXPECT=it-IT.ini: Help is \"Guida\", OBS says \"Aiuto\"|||nl-NL.ini: no Help.Tooltip|||es-ES.ini: no HelpIfNoBrowser"
-    "-DFORBID=de-DE.ini" -P "${CMAKE_CURRENT_SOURCE_DIR}/expect-failure.cmake"
+    "-DFORBID=de-DE.ini|||tr-TR.ini|||ru-RU.ini" -P "${CMAKE_CURRENT_SOURCE_DIR}/expect-failure.cmake"
 )
 # the Help rows come after the version line, a plain button, a native opener, the watcher thread joined at unload
 add_test(

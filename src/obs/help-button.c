@@ -163,8 +163,12 @@ static void show_row(obs_property_t *row, enum row_state state, const char *url)
 	if (!row)
 		return;
 	struct dstr text = {0};
-	if (state != ROW_HIDDEN)
-		no_browser_text(&text, obs_module_text(state == ROW_FAILED ? "HelpNoBrowser" : "HelpIfNoBrowser"), url);
+	if (state != ROW_HIDDEN) {
+		/* each key written out in full, so check-locale-keys sees both */
+		const char *sentence = state == ROW_FAILED ? obs_module_text("HelpNoBrowser")
+							   : obs_module_text("HelpIfNoBrowser");
+		no_browser_text(&text, sentence, url);
+	}
 	obs_property_set_description(row, text.array ? text.array : "");
 	dstr_free(&text);
 	obs_property_text_set_info_type(row, state == ROW_PENDING ? OBS_TEXT_INFO_NORMAL : OBS_TEXT_INFO_WARNING);
