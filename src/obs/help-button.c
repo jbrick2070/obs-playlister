@@ -88,7 +88,7 @@ void pl_help_button_free(struct pl_help_button *b)
 	b->failed_url = NULL;
 }
 
-/* A click: an earlier failure not shown yet is dropped, and the click's number is returned (0 for b NULL, Properties
+/* A click: an earlier click's failure is dropped, and the click's number is returned (0 for b NULL, Properties
  * without a source). */
 static uint64_t start_click(struct pl_help_button *b)
 {
@@ -102,8 +102,10 @@ static uint64_t start_click(struct pl_help_button *b)
 	return click;
 }
 
-/* A failure of click number click: url is kept (copied) only while that click is still the latest; false when a newer
- * click came since, so its state is left as it is. */
+/* A failure of click number click: url is kept (copied), with the time, only while that click is still the latest;
+ * false when a newer click came since, so its state is left as it is. The address stays kept until a newer click or
+ * PL_HELP_FAILED_SHOW_MS: every Properties built until then shows it, so a rebuild OBS queued for an earlier failure
+ * can neither take nor hide it. */
 static bool keep_failed_url(struct pl_help_button *b, uint64_t click, const char *url)
 {
 	pthread_mutex_lock(&b->mutex);
@@ -117,21 +119,26 @@ static bool keep_failed_url(struct pl_help_button *b, uint64_t click, const char
 	return latest;
 }
 
-/* The waiting address, taken (the caller frees it), or NULL; NULL also when it was kept PL_HELP_FAILED_SHOW_MS ago or
- * more (no window was open to show it then: it is dropped); always NULL for b NULL (Properties without a source) */
-static char *take_failed_url(struct pl_help_button *b)
+/* A copy of the kept address (the caller frees it), or NULL: none kept, or kept PL_HELP_FAILED_SHOW_MS ago or more (no
+ * window was open to show it then: it is dropped); always NULL for b NULL (Properties without a source). The address
+ * stays kept: a later build within the limit shows it again. */
+static char *copy_failed_url(struct pl_help_button *b)
 {
 	if (!b)
 		return NULL;
 	pthread_mutex_lock(&b->mutex);
-	char *url = b->failed_url;
-	b->failed_url = NULL;
-	bool stale = url && os_gettime_ns() - b->failed_at >= (uint64_t)g_failed_show_ms * 1000000ULL;
-	pthread_mutex_unlock(&b->mutex);
-	if (stale) {
-		bfree(url);
-		url = NULL;
+	char *url = NULL;
+	if (b->failed_url) {
+		uint64_t now = os_gettime_ns();
+		/* a clock that went back never makes it stale */
+		if (now >= b->failed_at && now - b->failed_at >= (uint64_t)g_failed_show_ms * 1000000ULL) {
+			bfree(b->failed_url);
+			b->failed_url = NULL;
+		} else {
+			url = bstrdup(b->failed_url);
+		}
 	}
+	pthread_mutex_unlock(&b->mutex);
 	return url;
 }
 
@@ -339,7 +346,9 @@ static bool help_clicked(obs_properties_t *props, obs_property_t *property, void
 	enum row_state state = ROW_HIDDEN;
 	if (result == PL_HELP_OPEN_FAILED) {
 		obs_log(LOG_WARNING, "Help: no web browser opened; the help is at %s", w->url);
-		state = ROW_FAILED; /* shown now: nothing waits to be shown later */
+		state = ROW_FAILED; /* shown now */
+		if (b)              /* and kept, so a rebuild queued for an earlier failure shows it too */
+			keep_failed_url(b, w->click, w->url);
 	} else if (result == PL_HELP_OPEN_WAITING && !b) {
 		/* failed while the click waited (logged by help_wait_done), or no answer yet (or no event to wait on): either
 		 * way the address shows in this window, as nothing can rebuild it later */
@@ -358,7 +367,7 @@ void pl_help_button_add(obs_properties_t *props, struct pl_help_button *b)
 	obs_property_set_long_description(p, obs_module_text("Help.Tooltip"));
 	p = obs_properties_add_text(props, PL_HELP_NO_BROWSER_PROPERTY, "", OBS_TEXT_INFO);
 	obs_property_text_set_info_type(p, OBS_TEXT_INFO_WARNING);
-	char *failed_url = take_failed_url(b);
+	char *failed_url = copy_failed_url(b);
 	show_row(p, failed_url ? ROW_FAILED : ROW_HIDDEN, failed_url);
 	bfree(failed_url);
 }

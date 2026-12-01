@@ -16,7 +16,7 @@ None of it has been tested by hand in a live OBS yet (TESTING.md).
 - Help, one click away (R-UX-24): under the version line at the bottom of the source's Properties, a **Help** button
   opens Playlister's page of Fadester Help in the language OBS runs in (English if Fadester Help isn't in that
   language), on Windows, macOS and Linux, without OBS's "Open this link?" question. If no browser opens (also when
-  `open` or `xdg-open` starts and then fails), a line under the button gives the address once, as a link that a
+  `open` or `xdg-open` starts and then fails), a line under the button gives the address, as a link that a
   right-click copies, and the OBS log has it too. An opener still running after 10 seconds counts as opened (a failure
   it reports after that is not shown), one thread watches every opener however often Help is clicked, OBS waits for
   no Help opener when it unloads Playlister, and an opener is not left behind as a zombie process, even after

@@ -19,12 +19,14 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 /* The Help rows of Properties on a headless libobs (R-UX-24): the button and the hidden HelpNoBrowser row come last; a
  * failure known at once shows the row in the same window, the address as a link (copyable); a failure found later by
  * the watcher thread goes through the weak reference to the source, is kept, and rebuilds the Properties (OBS's
- * update_properties signal), where the row shows the address once; a source gone by then is left alone. Properties
+ * update_properties signal), where the row shows the address (and in every Properties built until a newer click or the
+ * time limit); a source gone by then is left alone. Properties
  * without a source wait a moment for a later answer and show a failure in the same window; with no answer by then the
  * same row gives the address ("If no web browser opens"), and a failure after that shows nowhere else. An opener whose
  * answer comes before it returns leaves nothing freed that the click still reads. An earlier click's late failure
- * leaves a newer click's state alone, and a failure kept while no Properties window was open is not shown by a later
- * one. A stand-in opener is used: no browser is opened. */
+ * leaves a newer click's state alone, a newer click drops a kept failure, a rebuild queued for an earlier failure still
+ * shows a newer one, and a failure kept while no Properties window was open is not shown by a later one after the
+ * limit. A stand-in opener is used: no browser is opened. */
 
 #undef NDEBUG
 #include <assert.h>
@@ -132,11 +134,14 @@ struct late {
 	void *ctx;
 	bool ok;
 	unsigned delay_ms;
+	os_event_t *gate; /* answers only once this is signalled; NULL: no gate */
 };
 
 static void *late_thread(void *data)
 {
 	struct late *l = data;
+	if (l->gate)
+		os_event_wait(l->gate);
 	os_sleep_ms(l->delay_ms);
 	l->wait(l->ctx, l->ok); /* as help-open.c's watcher: a background thread, later */
 	bfree(l);
@@ -146,6 +151,7 @@ static void *late_thread(void *data)
 
 static bool g_late_ok;
 static unsigned g_late_delay_ms = 20;
+static os_event_t *g_late_gate; /* the next stand-in answers wait for it (NULL: none) */
 /* the opener's answer comes before it returns (help-open.c's watcher may answer between handing the opener over and
  * the return): wait is called here, on the clicking thread */
 static bool g_answer_before_return;
@@ -173,6 +179,7 @@ static enum pl_help_open_result stand_in_opener(const char *url, pl_help_wait_fn
 	l->ctx = ctx;
 	l->ok = g_late_ok;
 	l->delay_ms = g_late_delay_ms;
+	l->gate = g_late_gate;
 	pthread_t thread;
 	assert(pthread_create(&thread, NULL, late_thread, l) == 0);
 	pthread_detach(thread);
@@ -279,14 +286,16 @@ int main(void)
 	assert(obs_property_visible(row_of(props)));
 	assert(strcmp(obs_property_description(row_of(props)), ROW_DE) == 0);
 	obs_properties_destroy(props);
-	props = obs_source_properties(source); /* reopened: shown once, so hidden now */
-	assert(!obs_property_visible(row_of(props)));
+	props = obs_source_properties(source); /* reopened within the time limit: still shown */
+	assert(obs_property_visible(row_of(props)));
+	assert(strcmp(obs_property_description(row_of(props)), ROW_DE) == 0);
 
 	/* the source is gone before the opener fails: nothing is touched, nothing is rebuilt. Its signals go with it, so
 	 * the rebuild is watched through the observer, which the button calls before every rebuild it asks for. */
 	help = obs_properties_get(props, PL_HELP_PROPERTY);
 	g_late_delay_ms = 200;
-	assert(!obs_property_button_clicked(help, source));
+	assert(obs_property_button_clicked(help, source)); /* the row shown above goes: true redraws the window */
+	assert(!obs_property_visible(row_of(props)));
 	obs_properties_destroy(props);
 	signal_handler_disconnect(sh, "update_properties", on_update_properties, NULL);
 	obs_source_release(source);
@@ -412,7 +421,7 @@ int main(void)
 	assert(os_atomic_load_long(&g_rebuilds_asked) == 2); /* nothing without a source asked for a rebuild */
 
 	/* an earlier click's failure comes after a newer click opened the browser (pre-release review): the newer click's
-	 * state stays, nothing is kept, nothing is rebuilt */
+	 * state stays, nothing is kept, nothing is rebuilt. The earlier answer is held back until the newer click is done. */
 	long done0 = os_atomic_load_long(&g_late_threads_done);
 	long rebuilds0 = os_atomic_load_long(&g_rebuilds_asked);
 	long updates0 = os_atomic_load_long(&g_updates);
@@ -422,30 +431,74 @@ int main(void)
 	signal_handler_connect(sh, "update_properties", on_update_properties, NULL);
 	props = obs_source_properties(source);
 	help = obs_properties_get(props, PL_HELP_PROPERTY);
+	os_event_t *gate = NULL;
+	assert(os_event_init(&gate, OS_EVENT_TYPE_MANUAL) == 0);
+	g_late_gate = gate;
 	g_result = PL_HELP_OPEN_WAITING;
 	g_late_ok = false;
-	g_late_delay_ms = 200;
-	assert(!obs_property_button_clicked(help, source)); /* fails later */
+	g_late_delay_ms = 0;
+	assert(!obs_property_button_clicked(help, source)); /* fails later, once the gate opens */
+	g_late_gate = NULL;
 	g_result = PL_HELP_OPEN_DONE;
 	assert(!obs_property_button_clicked(help, source)); /* the newer click opened */
+	os_event_signal(gate);
 	wait_for(&g_late_threads_done, done0 + 1);
+	os_event_destroy(gate);
 	assert(os_atomic_load_long(&g_rebuilds_asked) == rebuilds0);
 	assert(os_atomic_load_long(&g_updates) == updates0);
 	obs_properties_destroy(props);
 	props = obs_source_properties(source);
 	assert(!obs_property_visible(row_of(props)));
 
+	/* a failure kept (its rebuild asked for), then a newer click opens the browser: the kept failure is dropped, and
+	 * the next Properties built shows no row */
+	help = obs_properties_get(props, PL_HELP_PROPERTY);
+	g_result = PL_HELP_OPEN_WAITING;
+	g_late_ok = false;
+	g_late_delay_ms = 0;
+	assert(!obs_property_button_clicked(help, source));
+	wait_for(&g_late_threads_done, done0 + 2);
+	wait_for(&g_rebuilds_asked, rebuilds0 + 1); /* kept */
+	wait_for(&g_updates, updates0 + 1);
+	g_result = PL_HELP_OPEN_DONE;
+	assert(!obs_property_button_clicked(help, source));
+	obs_properties_destroy(props);
+	props = obs_source_properties(source); /* the rebuild asked for by the earlier failure */
+	assert(!obs_property_visible(row_of(props)));
+
+	/* the rebuild queued for an earlier failure runs after a newer click failed at once: the row stays, with the newer
+	 * failure, in that rebuild and in the next */
+	help = obs_properties_get(props, PL_HELP_PROPERTY);
+	g_result = PL_HELP_OPEN_WAITING;
+	assert(!obs_property_button_clicked(help, source));
+	wait_for(&g_late_threads_done, done0 + 3);
+	wait_for(&g_rebuilds_asked, rebuilds0 + 2); /* its rebuild is queued, not run yet */
+	wait_for(&g_updates, updates0 + 2);
+	g_result = PL_HELP_OPEN_FAILED;
+	assert(obs_property_button_clicked(help, source)); /* shown in this window at once */
+	assert(obs_property_visible(row_of(props)));
+	obs_properties_destroy(props);
+	props = obs_source_properties(source); /* the queued rebuild */
+	assert(obs_property_visible(row_of(props)));
+	assert(strcmp(obs_property_description(row_of(props)), ROW_DE) == 0);
+	obs_properties_destroy(props);
+	props = obs_source_properties(source); /* built again within the limit */
+	assert(obs_property_visible(row_of(props)));
+	assert(os_atomic_load_long(&g_rebuilds_asked) == rebuilds0 + 2); /* the failure at once asked for none */
+
 	/* Properties closed before the failure (pre-release review): the address is kept for the rebuild, but no window is
 	 * open to show it; a Properties opened after PL_HELP_FAILED_SHOW_MS shows nothing */
 	pl_help_button_set_failed_show_ms_for_test(50);
 	help = obs_properties_get(props, PL_HELP_PROPERTY);
 	g_result = PL_HELP_OPEN_WAITING;
+	g_late_ok = false;
 	g_late_delay_ms = 20;
-	assert(!obs_property_button_clicked(help, source));
+	assert(obs_property_button_clicked(help, source)); /* the row shown above goes: true redraws the window */
+	assert(!obs_property_visible(row_of(props)));
 	obs_properties_destroy(props); /* closed */
-	wait_for(&g_late_threads_done, done0 + 2);
-	wait_for(&g_rebuilds_asked, rebuilds0 + 1);
-	wait_for(&g_updates, updates0 + 1);
+	wait_for(&g_late_threads_done, done0 + 4);
+	wait_for(&g_rebuilds_asked, rebuilds0 + 3);
+	wait_for(&g_updates, updates0 + 3);
 	os_sleep_ms(200); /* far beyond the 50 ms */
 	props = obs_source_properties(source);
 	assert(!obs_property_visible(row_of(props)));
