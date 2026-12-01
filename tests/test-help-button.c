@@ -20,8 +20,10 @@ with this program. If not, see <https://www.gnu.org/licenses/>
  * failure known at once shows the row in the same window, the address as a link (copyable); a failure found later by
  * the watcher thread goes through the weak reference to the source, is kept, and rebuilds the Properties (OBS's
  * update_properties signal), where the row shows the address once; a source gone by then is left alone. Properties
- * without a source wait a moment for a later answer and show a failure in the same window; one reported after that
- * shows in the next such Properties, once. A stand-in opener is used: no browser is opened. */
+ * without a source wait a moment for a later answer and show a failure in the same window; with no answer by then the
+ * same row gives the address ("If no web browser opens"), and a failure after that shows nowhere else. An opener whose
+ * answer comes before it returns leaves nothing freed that the click still reads. A stand-in opener is used: no
+ * browser is opened. */
 
 #undef NDEBUG
 #include <assert.h>
@@ -48,12 +50,16 @@ const char *obs_module_text(const char *key)
 		return "Help";
 	if (strcmp(key, "HelpNoBrowser") == 0)
 		return g_markup_text ? "Tom & \"Jerry\" <b>: %1 >" : "No web browser opened. The help is at %1";
+	if (strcmp(key, "HelpIfNoBrowser") == 0)
+		return "If no web browser opens, the help is at %1";
 	return key;
 }
 
 #define URL_DE "https://jbrick2070.github.io/streamdeck-fadester/help/de/playlister.html"
 /* the row as OBS's info label gets it: the address is a link there, which a right-click copies */
 #define ROW_DE "No web browser opened. The help is at <a href=\"" URL_DE "\">" URL_DE "</a>"
+/* ... and while the opener has not answered yet (Properties without a source) */
+#define ROW_PENDING_DE "If no web browser opens, the help is at <a href=\"" URL_DE "\">" URL_DE "</a>"
 
 /* ctest's SKIP_RETURN_CODE for this test (tests/CMakeLists.txt) */
 #define SKIPPED 77
@@ -139,12 +145,19 @@ static void *late_thread(void *data)
 
 static bool g_late_ok;
 static unsigned g_late_delay_ms = 20;
+/* the opener's answer comes before it returns (help-open.c's watcher may answer between handing the opener over and
+ * the return): wait is called here, on the clicking thread */
+static bool g_answer_before_return;
 
 static enum pl_help_open_result stand_in_opener(const char *url, pl_help_wait_fn wait, void *ctx)
 {
 	snprintf(g_opened, sizeof(g_opened), "%s", url);
 	if (g_result != PL_HELP_OPEN_WAITING)
 		return g_result;
+	if (g_answer_before_return) {
+		wait(ctx, g_late_ok);
+		return PL_HELP_OPEN_WAITING;
+	}
 	struct late *l = bzalloc(sizeof(*l));
 	l->wait = wait;
 	l->ctx = ctx;
@@ -301,48 +314,69 @@ int main(void)
 	props = obs_get_source_properties("pl_test_help_source"); /* shown in that window already: not again */
 	assert(!obs_property_visible(row_of(props)));
 
-	/* failed after the click stopped waiting: kept, and shown once by the next Properties without a source */
+	/* no answer within the wait: the same window gives the address now, as a plain info text (it may yet open), since
+	 * nothing can rebuild it later */
 	help = obs_properties_get(props, PL_HELP_PROPERTY);
 	pl_help_button_set_sourceless_wait_ms_for_test(30);
 	g_late_delay_ms = 600; /* far beyond the 30 ms wait, even on a slow runner */
-	assert(!obs_property_button_clicked(help, NULL));
-	assert(!obs_property_visible(row_of(props)));
+	assert(obs_property_button_clicked(help, NULL));
+	assert(obs_property_visible(row_of(props)));
+	assert(strcmp(obs_property_description(row_of(props)), ROW_PENDING_DE) == 0);
+	assert(obs_property_text_info_type(row_of(props)) == OBS_TEXT_INFO_NORMAL);
 	obs_properties_destroy(props);
+	/* the failure after that is logged only: the next Properties without a source show nothing */
 	wait_for(&g_late_threads_done, 6);
 	props = obs_get_source_properties("pl_test_help_source");
+	assert(!obs_property_visible(row_of(props)));
+	/* a failure within the wait is a warning again, in the same row */
+	help = obs_properties_get(props, PL_HELP_PROPERTY);
+	pl_help_button_set_sourceless_wait_ms_for_test(0);
+	g_late_delay_ms = 20;
+	assert(obs_property_button_clicked(help, NULL));
+	assert(strcmp(obs_property_description(row_of(props)), ROW_DE) == 0);
+	assert(obs_property_text_info_type(row_of(props)) == OBS_TEXT_INFO_WARNING);
+	wait_for(&g_late_threads_done, 7);
+	obs_properties_destroy(props);
+	assert(os_atomic_load_long(&g_rebuilds_asked) == 1); /* nothing without a source asked for a rebuild */
+
+	/* the opener answers before it returns (Codex 6.1 final review, MUST): the click must not read what the answer
+	 * freed. The button holds a reference for the click until it is done, so every hand-over is freed exactly once,
+	 * after both are done (a freed one is overwritten in the test build, so a read after it would go wrong here) */
+	g_answer_before_return = true;
+	source = obs_source_create_private("pl_test_help_source", "help test 2", NULL);
+	assert(source);
+	sh = obs_source_get_signal_handler(source);
+	signal_handler_connect(sh, "update_properties", on_update_properties, NULL);
+	props = obs_source_properties(source);
+	help = obs_properties_get(props, PL_HELP_PROPERTY);
+	g_late_ok = true; /* a source's Properties, opened */
+	assert(!obs_property_button_clicked(help, source));
+	assert(pl_help_button_waits_live_for_test() == 0);
+	assert(os_atomic_load_long(&g_updates) == 1);
+	g_late_ok = false; /* failed: rebuilt once, the row shows on the rebuild */
+	assert(!obs_property_button_clicked(help, source));
+	assert(pl_help_button_waits_live_for_test() == 0);
+	assert(os_atomic_load_long(&g_rebuilds_asked) == 2);
+	wait_for(&g_updates, 2);
+	obs_properties_destroy(props);
+	props = obs_source_properties(source);
 	assert(obs_property_visible(row_of(props)));
 	assert(strcmp(obs_property_description(row_of(props)), ROW_DE) == 0);
 	obs_properties_destroy(props);
-	props = obs_get_source_properties("pl_test_help_source");
-	assert(!obs_property_visible(row_of(props)));
-
-	/* a kept address goes with the next click: one that opens leaves nothing to show */
+	signal_handler_disconnect(sh, "update_properties", on_update_properties, NULL);
+	obs_source_release(source);
+	props = obs_get_source_properties("pl_test_help_source"); /* without a source: the answer is there at once */
 	help = obs_properties_get(props, PL_HELP_PROPERTY);
-	assert(!obs_property_button_clicked(help, NULL));
-	wait_for(&g_late_threads_done, 7);
-	g_result = PL_HELP_OPEN_DONE;
-	assert(!obs_property_button_clicked(help, NULL));
-	obs_properties_destroy(props);
-	props = obs_get_source_properties("pl_test_help_source");
+	assert(obs_property_button_clicked(help, NULL));
+	assert(strcmp(obs_property_description(row_of(props)), ROW_DE) == 0);
+	assert(pl_help_button_waits_live_for_test() == 0);
+	g_late_ok = true;
+	assert(obs_property_button_clicked(help, NULL)); /* opened: the row goes (true redraws the window) */
 	assert(!obs_property_visible(row_of(props)));
+	assert(pl_help_button_waits_live_for_test() == 0);
 	obs_properties_destroy(props);
-
-	/* a later failure not shown within the time it is kept is dropped: it no longer belongs to a click anyone
-	 * remembers */
-	pl_help_button_set_sourceless_max_age_ms_for_test(50);
-	g_result = PL_HELP_OPEN_WAITING;
-	props = obs_get_source_properties("pl_test_help_source");
-	help = obs_properties_get(props, PL_HELP_PROPERTY);
-	assert(!obs_property_button_clicked(help, NULL));
-	obs_properties_destroy(props);
-	wait_for(&g_late_threads_done, 8);
-	os_sleep_ms(150);
-	props = obs_get_source_properties("pl_test_help_source");
-	assert(!obs_property_visible(row_of(props)));
-	obs_properties_destroy(props);
-	pl_help_button_set_sourceless_max_age_ms_for_test(0);
-	pl_help_button_set_sourceless_wait_ms_for_test(0);
-	assert(os_atomic_load_long(&g_rebuilds_asked) == 1); /* nothing without a source asked for a rebuild */
+	g_answer_before_return = false;
+	assert(os_atomic_load_long(&g_late_threads_done) == 7); /* no stand-in thread was started for these */
 
 	/* a translation with &, quotes, < and > reaches OBS's label escaped, so the label shows it as written and only the
 	 * address is a link */
@@ -356,6 +390,7 @@ int main(void)
 	obs_properties_destroy(props);
 	g_markup_text = false;
 
+	assert(pl_help_button_waits_live_for_test() == 0); /* every hand-over freed */
 	pl_help_button_set_opener_for_test(NULL);
 	pl_help_button_set_rebuild_observer_for_test(NULL);
 	obs_shutdown();

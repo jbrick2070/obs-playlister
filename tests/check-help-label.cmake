@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 # OBS 33's Help menu (Basic.MainMenu.Help in frontend/data/locale/<lang>.ini, Qt mnemonic removed), the same words as
-# midi-fadester's tests/fixtures/obs-labels.json. Help is that word exactly; Help.Tooltip and HelpNoBrowser must be
-# there and hold it (the case a sentence needs; Russian bends it in the tooltip: "справку"). Lines are read as OBS reads
+# midi-fadester's tests/fixtures/obs-labels.json. Help is that word exactly; Help.Tooltip, HelpNoBrowser and
+# HelpIfNoBrowser must be there and hold it (the case a sentence needs; Russian bends it in the tooltip: "справку"). Lines are read as OBS reads
 # them: key="text", spaces allowed around "=". Run with -DLOCALE_DIR=<data/locale>.
 
 set(
@@ -38,9 +38,10 @@ foreach(_entry IN LISTS _words)
   unset(_text_Help)
   unset(_text_Help.Tooltip)
   unset(_text_HelpNoBrowser)
+  unset(_text_HelpIfNoBrowser)
   foreach(_line IN LISTS _lines)
     string(REPLACE "\r" "" _line "${_line}")
-    if(_line MATCHES "^[ \t]*(Help|Help[.]Tooltip|HelpNoBrowser)[ \t]*=[ \t]*\"(.*)\"[ \t]*$")
+    if(_line MATCHES "^[ \t]*(Help|Help[.]Tooltip|HelpNoBrowser|HelpIfNoBrowser)[ \t]*=[ \t]*\"(.*)\"[ \t]*$")
       set(_text_${CMAKE_MATCH_1} "${CMAKE_MATCH_2}")
     endif()
   endforeach()
@@ -57,14 +58,16 @@ foreach(_entry IN LISTS _words)
       list(APPEND _failures "${_lang}.ini: Help.Tooltip does not say \"${_tip}\"")
     endif()
   endif()
-  if(NOT DEFINED _text_HelpNoBrowser)
-    list(APPEND _failures "${_lang}.ini: no HelpNoBrowser")
-  else()
-    string(FIND "${_text_HelpNoBrowser}" "${_nobrowser}" _at)
-    if(_at LESS 0)
-      list(APPEND _failures "${_lang}.ini: HelpNoBrowser does not say \"${_nobrowser}\"")
+  foreach(_key IN ITEMS HelpNoBrowser HelpIfNoBrowser)
+    if(NOT DEFINED _text_${_key})
+      list(APPEND _failures "${_lang}.ini: no ${_key}")
+    else()
+      string(FIND "${_text_${_key}}" "${_nobrowser}" _at)
+      if(_at LESS 0)
+        list(APPEND _failures "${_lang}.ini: ${_key} does not say \"${_nobrowser}\"")
+      endif()
     endif()
-  endif()
+  endforeach()
 endforeach()
 if(_failures)
   list(JOIN _failures "\n" _text)
