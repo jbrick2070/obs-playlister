@@ -228,7 +228,11 @@ jobs:
           config: ${{ needs.check-event.outputs.config }}
 
       - name: Run Tests 🧪
-        run: ctest --test-dir build_x86_64 --output-on-failure --no-tests=error
+        # under Xvfb: test-help-button starts libobs, which needs an X display on Linux
+        run: |
+          : Run Tests 🧪
+          sudo apt-get install -y --no-install-recommends xvfb xauth
+          xvfb-run -a ctest --test-dir build_x86_64 --output-on-failure --no-tests=error
 
       - name: Package Plugin 📀
         uses: ./.github/actions/package-plugin
@@ -317,7 +321,10 @@ jobs:
         shell: bash
     steps:
       - name: Install Dependencies 📦
-        run: pacman -Syu --noconfirm --needed --disable-sandbox base-devel cmake ninja git curl obs-studio simde
+        run: |
+          : Install Dependencies 📦
+          pacman -Syu --noconfirm --needed --disable-sandbox base-devel cmake ninja git curl obs-studio simde \
+            xorg-server-xvfb xorg-xauth
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -332,7 +339,8 @@ jobs:
           cmake --build build_arch --parallel -- -k 0
 
       - name: Run Tests 🧪
-        run: ctest --test-dir build_arch --output-on-failure --no-tests=error
+        # under Xvfb: test-help-button starts libobs, which needs an X display on Linux
+        run: xvfb-run -a ctest --test-dir build_arch --output-on-failure --no-tests=error
 
   windows-build:
     name: Build for Windows 🪟

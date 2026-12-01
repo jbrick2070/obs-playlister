@@ -96,7 +96,8 @@ obs_playlister_add_test(test-url test-url.c "${_core}/url.c")
 # User-visible text by locale key, with English when no locale is loaded, and placeholders (R-I18N-1, R-I18N-2)
 obs_playlister_add_test(test-text test-text.c "${_core}/text.c")
 # The Help button (design v2 A6): the suite's shared language vectors, the page URL, and on macOS and Linux the
-# opener's child (a later failure is reported, every child is reaped). It never opens a browser.
+# opener's child (a later failure is reported, every child is reaped, an opener outliving unload is no zombie). It
+# never opens a browser.
 obs_playlister_add_test(
   test-help
   test-help.c
@@ -130,7 +131,7 @@ add_test(
     "${CMAKE_CURRENT_SOURCE_DIR}/expect-failure.cmake"
 )
 # The Help rows on a headless libobs: a failure at once, a later failure through the weak source to a Properties
-# rebuild, a source gone by then (a stand-in opener: no browser)
+# rebuild, a source gone by then, a later failure in Properties without a source (a stand-in opener: no browser)
 obs_playlister_add_test(
   test-help-button
   test-help-button.c
@@ -145,8 +146,9 @@ if(WIN32)
 else()
   target_link_libraries(test-help-button PRIVATE Threads::Threads)
 endif()
-# libobs on Linux needs an X display to start (its hotkeys open one, obs-nix-x11.c): without one the test reports
-# itself skipped (exit 77), which it does only when obs_startup fails on Linux; on Windows and macOS it always runs
+# libobs on Linux needs an X display to start (its hotkeys open one, obs-nix-x11.c): CI runs ctest under xvfb-run, so
+# it runs there. With no DISPLAY at all it reports itself skipped (exit 77); with one, a failed start fails the test.
+# On Windows and macOS it always runs.
 if(NOT WIN32 AND NOT OS_MACOS)
   set_tests_properties(test-help-button PROPERTIES SKIP_RETURN_CODE 77)
 endif()

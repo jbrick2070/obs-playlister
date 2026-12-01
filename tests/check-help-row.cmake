@@ -4,8 +4,10 @@
 #
 # The source's Properties end with the version line, then the Help rows (help-button.c: a plain Help button, since
 # OBS's URL button asks "Open this link?" first, then the hidden HelpNoBrowser row). Help opens the browser natively:
-# ShellExecuteW (success above 32) on Windows; on macOS and Linux posix_spawnp with the environment a loadable module may
-# use, and one watcher thread that reaps the children and is joined at module unload. test-help-button checks the rows'
+# ShellExecuteW (success above 32) on Windows; on macOS and Linux posix_spawn of /bin/sh with the environment a loadable
+# module may use, the opener in a background subshell (so it is never this process's child and never its zombie), the
+# sh's signals at their defaults without touching OBS's, and one watcher thread that reaps each sh and is joined at
+# module unload. test-help-button checks the rows'
 # behaviour; this checks how the plugin wires them. Run with -DSOURCE_DIR=<repo>.
 
 file(READ "${SOURCE_DIR}/src/obs/playlister-source.c" _source)
@@ -56,7 +58,8 @@ foreach(
     "(INT_PTR)result > 32"
     "MultiByteToWideChar(CP_UTF8"
     "_NSGetEnviron()"
-    "posix_spawnp("
+    "posix_spawn(&pid, \"/bin/sh\""
+    "POSIX_SPAWN_SETSIGDEF"
     "waitpid("
     "pthread_join("
     "\"xdg-open\""
@@ -70,7 +73,7 @@ endforeach()
 foreach(
   _forbidden
   IN
-  ITEMS "signal(" "sigaction(" "SIGCHLD" "system(" "popen(" "PTHREAD_CREATE_DETACHED"
+  ITEMS "signal(" "sigaction(" "fork(" "system(" "popen(" "PTHREAD_CREATE_DETACHED"
 )
   string(FIND "${_open}" "${_forbidden}" _at)
   if(_at GREATER_EQUAL 0)

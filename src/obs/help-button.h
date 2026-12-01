@@ -20,12 +20,16 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 
 /* The Help rows at the bottom of the source's Properties (R-UX-24, design v2 A6): a plain Help button that opens
  * Playlister's page of Fadester Help in OBS's language (help-url.c, help-open.c), and under it, hidden, the HelpNoBrowser
- * row: "No web browser opened. The help is at <address>".
+ * row: "No web browser opened. The help is at <address>". The address is a link in that row (OBS's info label opens
+ * links), so a right-click on it copies it.
  *
  * When the browser fails at once (Windows, or an opener that cannot start), the click shows the row itself. When "open"
  * or "xdg-open" fails after starting, the watcher thread finds the source again through a weak reference, keeps the
  * address here and calls obs_source_update_properties: OBS queues the rebuild to the Properties window's thread, and
- * the rebuilt window shows the row once (the address is taken when it is shown, so reopening Properties hides it). */
+ * the rebuilt window shows the row once (the address is taken when it is shown, so reopening Properties hides it).
+ * Properties without a source have nothing to rebuild: their click waits up to PL_HELP_SOURCELESS_WAIT_MS for the
+ * opener's answer and shows a failure in the same window; a failure reported after that is kept and shown, once, by the
+ * next Properties without a source. */
 
 #include <obs-module.h>
 #include <util/threading.h>
@@ -38,6 +42,9 @@ extern "C" {
 
 #define PL_HELP_PROPERTY "help"                       /* the Help button; no setting */
 #define PL_HELP_NO_BROWSER_PROPERTY "help_no_browser" /* the address when no browser opened; an info text */
+/* Properties without a source: how long a click waits for the opener's answer (ms; "open" and "xdg-open" normally
+ * answer within a fraction of a second) */
+#define PL_HELP_SOURCELESS_WAIT_MS 1000U
 
 struct pl_help_button {
 	obs_source_t *source; /* the source the rows belong to (not a reference: the button lives inside its data) */
@@ -63,6 +70,8 @@ void pl_help_button_set_opener_for_test(pl_help_opener_fn opener);
 /* The tests: called just before the button asks OBS to rebuild a source's Properties (a later failure, the source still
  * there), so a test can tell "not asked" even after the source and its signals are gone. NULL: none. */
 void pl_help_button_set_rebuild_observer_for_test(void (*observer)(void));
+/* The tests: how long a click in Properties without a source waits for the opener (0: PL_HELP_SOURCELESS_WAIT_MS). */
+void pl_help_button_set_sourceless_wait_ms_for_test(unsigned ms);
 #endif
 
 #ifdef __cplusplus

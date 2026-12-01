@@ -64,13 +64,17 @@ void pl_help_open_set_success_after_ms(unsigned ms)
 #else /* macOS and Linux */
 
 #include <errno.h>
+#include <fcntl.h>
 #include <pthread.h>
 #include <signal.h>
 #include <spawn.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <string.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <time.h>
+#include <unistd.h>
 
 #ifdef __APPLE__
 /* a loadable bundle cannot link the environ variable itself */
@@ -81,15 +85,24 @@ extern char **environ;
 #define PL_ENVIRON environ
 #endif
 
-#define POLL_MS 20U        /* while an opener's answer is awaited */
-#define IDLE_POLL_MS 1000U /* once every opener has answered (or counts as opened): only reaping is left */
-#define KILL_AFTER_MS 200U /* no thread to watch in: how long the click may wait before the opener is ended */
+#define POLL_MS 20U /* while an opener's answer is awaited, or its sh is still to be reaped */
+/* how long an sh may take to start the opener before it is ended (no thread to watch in, or the module unloading) */
+#define KILL_AFTER_MS 200U
+
+/* Run by /bin/sh -c with the opener's path as $0 and the address as $1. The opener runs in a subshell in the
+ * background, so the sh this module starts exits at once and is reaped here; the subshell, and through it the opener,
+ * then belong to init (or the session's subreaper), which reaps them whenever they end. Nothing this module starts can
+ * become its zombie, even long after the module is unloaded. The subshell writes the opener's exit status to fd 3, a
+ * pipe this module reads; the opener itself does not get fd 3 (a browser it starts never holds the pipe), and a status
+ * written after this module stopped listening ends the subshell quietly (SIGPIPE, at its default). */
+static const char OPENER_SCRIPT[] = "(\"$0\" \"$1\" 3>&-; echo $? >&3 2>/dev/null) &";
 
 /* One opener being watched. A single watcher thread watches them all, so repeated clicks never add threads; it ends
  * when none is left and starts again with the next click. pl_help_open_shutdown joins it before the module goes away,
  * so no thread runs this file's code after unload. Everything here is under g_mutex. */
 struct child {
-	pid_t pid;
+	pid_t pid; /* the sh, until it is reaped; 0 then */
+	int fd;    /* the status pipe's read end (non-blocking) */
 	pl_help_wait_fn wait;
 	void *ctx;
 	bool told;         /* wait has been called */
@@ -175,6 +188,41 @@ static int poll_child(pid_t pid)
 	return WIFEXITED(status) && WEXITSTATUS(status) == 0 ? 1 : 0;
 }
 
+/* Polls pid for at most ms, then ends it: reaped either way, never waited for longer. 1: exited with status 0 (or
+ * reaped by the system); 0: failed or ended here. */
+static int reap_within(pid_t pid, unsigned ms)
+{
+	for (unsigned waited = 0U;; waited += POLL_MS) {
+		int state = poll_child(pid);
+		if (state >= 0)
+			return state;
+		if (waited >= ms)
+			break; /* polled once more after the last sleep: a process that just ended is not killed */
+		sleep_ms(POLL_MS);
+	}
+	kill(pid, SIGKILL);
+	while (waitpid(pid, NULL, 0) < 0 && errno == EINTR) {
+	}
+	return 0;
+}
+
+/* The opener's answer on its status pipe. 1: it exited with status 0, or its subshell ended without writing one (the
+ * status is unknown); 0: it exited with an error; -1: no answer yet. */
+static int read_status(int fd)
+{
+	char buf[16];
+	ssize_t n;
+	do {
+		n = read(fd, buf, sizeof(buf) - 1U);
+	} while (n < 0 && errno == EINTR);
+	if (n < 0)
+		return errno == EAGAIN || errno == EWOULDBLOCK ? -1 : 1;
+	if (n == 0)
+		return 1;
+	buf[n] = '\0';
+	return buf[0] == '0' && (buf[1] == '\n' || buf[1] == '\0') ? 1 : 0;
+}
+
 /* Calls c's wait (without g_mutex: the caller's code runs unlocked) unless it was called already. */
 static void tell(struct child *c, bool ok)
 {
@@ -188,54 +236,70 @@ static void tell(struct child *c, bool ok)
 	}
 }
 
+static void drop(struct child *c)
+{
+	close(c->fd);
+	free(c);
+}
+
 static void *watcher_thread(void *unused)
 {
 	(void)unused;
 	pthread_mutex_lock(&g_mutex);
 	for (;;) {
 		if (g_stopping) {
-			/* the module is going away: no failure can be shown any more. A child still running is left to
-			 * itself (it may be the browser); it is never ended here. */
+			/* the module is going away: no failure can be shown any more. Each sh is reaped (it exits as soon
+			 * as it has started the opener); the openers belong to init already and are never ended here. */
 			while (g_children) {
 				struct child *c = g_children;
 				g_children = c->next; /* off the list first: tell() unlocks */
 				tell(c, true);
-				free(c);
+				if (c->pid > 0)
+					reap_within(c->pid, KILL_AFTER_MS);
+				drop(c);
 			}
 			break;
 		}
 		if (!g_children)
 			break;
-		bool awaiting = false;
 		struct child **link = &g_children;
 		/* g_stopping is checked on every step: tell() unlocks, and shutdown may begin meanwhile */
 		while (*link && !g_stopping) {
 			struct child *c = *link;
-			int state = poll_child(c->pid);
-			if (state >= 0) {
-				*link = c->next; /* reaped: off the list, then told */
-				tell(c, state == 1);
-				free(c);
-				link = &g_children; /* the list may have grown while unlocked: walk it again */
-				awaiting = false;
-				continue;
+			int answer = -1;
+			if (c->pid > 0) {
+				int state = poll_child(c->pid);
+				if (state >= 0) {
+					c->pid = 0; /* the sh is reaped */
+					if (state == 0)
+						answer = 0; /* it could not start the opener */
+				}
 			}
-			if (!c->told && now_ms() - c->start_ms >= g_success_after_ms) {
+			if (answer < 0 && !c->told) {
+				answer = read_status(c->fd);
 				/* an xdg-open that runs the browser itself stays alive: still running this long counts as
 				 * opened, so a failure it reports later is not shown (by design: after 10 s the person has
-				 * either seen the page or left). It stays on the list to be reaped when it ends. */
-				tell(c, true);
-				link = &g_children;
-				awaiting = false;
+				 * either seen the page or left) */
+				if (answer < 0 && now_ms() - c->start_ms >= g_success_after_ms)
+					answer = 1;
+			}
+			if (c->pid == 0 && (c->told || answer >= 0)) {
+				*link = c->next; /* done: off the list, then told */
+				tell(c, answer == 1);
+				drop(c);
+				link = &g_children; /* the list may have grown while unlocked: walk it again */
 				continue;
 			}
-			if (!c->told)
-				awaiting = true;
+			if (answer >= 0) {
+				tell(c, answer == 1); /* its sh is not reaped yet: it stays on the list until it is */
+				link = &g_children;
+				continue;
+			}
 			link = &c->next;
 		}
 		if (g_stopping || !g_children)
 			continue; /* to the drain above, or out */
-		wait_wake(awaiting ? POLL_MS : IDLE_POLL_MS);
+		wait_wake(POLL_MS);
 	}
 	g_thread_running = false;
 	pthread_mutex_unlock(&g_mutex);
@@ -258,22 +322,100 @@ void pl_help_open_shutdown(void)
 	pthread_mutex_unlock(&g_mutex);
 }
 
-/* The opener had no thread to watch it: give it a moment (it normally hands the page over and exits at once), then
- * end it, so it is reaped either way and the click never waits long. */
-static enum pl_help_open_result reap_here(pid_t pid)
+/* There was no thread to watch the opener: give its sh, then the opener, a moment (it normally hands the page over and
+ * exits at once). An opener still running then is opening the page; it is not this process's child, so nothing is left
+ * to reap. */
+static enum pl_help_open_result answer_here(pid_t pid, int fd)
 {
-	for (unsigned waited = 0U;; waited += POLL_MS) {
-		int state = poll_child(pid);
-		if (state >= 0)
-			return state == 1 ? PL_HELP_OPEN_DONE : PL_HELP_OPEN_FAILED;
-		if (waited >= KILL_AFTER_MS)
-			break; /* polled once more after the last sleep: an opener that just ended is not killed */
-		sleep_ms(POLL_MS);
+	enum pl_help_open_result result = PL_HELP_OPEN_FAILED;
+	if (reap_within(pid, KILL_AFTER_MS) == 1) {
+		result = PL_HELP_OPEN_DONE;
+		for (unsigned waited = 0U;; waited += POLL_MS) {
+			int answer = read_status(fd);
+			if (answer >= 0) {
+				result = answer == 1 ? PL_HELP_OPEN_DONE : PL_HELP_OPEN_FAILED;
+				break;
+			}
+			if (waited >= KILL_AFTER_MS)
+				break;
+			sleep_ms(POLL_MS);
+		}
 	}
-	kill(pid, SIGKILL);
-	while (waitpid(pid, NULL, 0) < 0 && errno == EINTR) {
+	close(fd);
+	return result;
+}
+
+/* program's path as a PATH search finds it (as posix_spawnp would), into buf; false: it is not there. So a missing
+ * opener fails at once, as before the sh stood between. */
+static bool find_program(const char *program, char *buf, size_t size)
+{
+	if (strchr(program, '/'))
+		return (size_t)snprintf(buf, size, "%s", program) < size && access(buf, X_OK) == 0;
+	const char *path = getenv("PATH");
+	if (!path || !path[0])
+		path = "/usr/bin:/bin";
+	for (;;) {
+		const char *end = strchr(path, ':');
+		size_t len = end ? (size_t)(end - path) : strlen(path);
+		int n = len ? snprintf(buf, size, "%.*s/%s", (int)len, path, program)
+			    : snprintf(buf, size, "%s", program);
+		if (n > 0 && (size_t)n < size && access(buf, X_OK) == 0)
+			return true;
+		if (!end)
+			return false;
+		path = end + 1;
 	}
-	return PL_HELP_OPEN_FAILED;
+}
+
+/* Starts /bin/sh with OPENER_SCRIPT for the opener at path; *status_fd: the status pipe's read end. -1: not started. */
+static pid_t spawn_opener(const char *path, const char *url, int *status_fd)
+{
+	int fds[2];
+	if (pipe(fds) != 0)
+		return -1;
+	/* neither end leaks into anything else OBS starts; the sh gets the write end as fd 3 (dup2 clears the flag) */
+	fcntl(fds[0], F_SETFD, FD_CLOEXEC);
+	fcntl(fds[1], F_SETFD, FD_CLOEXEC);
+	fcntl(fds[0], F_SETFL, O_NONBLOCK);
+	int write_fd = fds[1];
+	if (write_fd == 3) {
+		/* dup2 onto itself would keep FD_CLOEXEC: move it out of the way first */
+		write_fd = fcntl(fds[1], F_DUPFD_CLOEXEC, 4);
+		close(fds[1]);
+		if (write_fd < 0) {
+			close(fds[0]);
+			return -1;
+		}
+	}
+	pid_t pid = -1;
+	bool started = false;
+	posix_spawn_file_actions_t actions;
+	posix_spawnattr_t attr;
+	if (posix_spawn_file_actions_init(&actions) == 0) {
+		if (posix_spawnattr_init(&attr) == 0) {
+			/* the sh and its subshell wait for their own children and write to the pipe: whatever OBS ignores,
+			 * these two are at their defaults there (OBS's own handling is not touched) */
+			sigset_t defaults;
+			sigemptyset(&defaults);
+			sigaddset(&defaults, SIGCHLD);
+			sigaddset(&defaults, SIGPIPE);
+			char *argv[] = {(char *)"sh", (char *)"-c", (char *)OPENER_SCRIPT,
+					(char *)path, (char *)url,  NULL};
+			started = posix_spawn_file_actions_adddup2(&actions, write_fd, 3) == 0 &&
+				  posix_spawnattr_setsigdefault(&attr, &defaults) == 0 &&
+				  posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGDEF) == 0 &&
+				  posix_spawn(&pid, "/bin/sh", &actions, &attr, argv, PL_ENVIRON) == 0;
+			posix_spawnattr_destroy(&attr);
+		}
+		posix_spawn_file_actions_destroy(&actions);
+	}
+	close(write_fd);
+	if (!started) {
+		close(fds[0]);
+		return -1;
+	}
+	*status_fd = fds[0];
+	return pid;
 }
 
 enum pl_help_open_result pl_help_open_with(const char *program, const char *url, pl_help_wait_fn wait, void *ctx)
@@ -285,16 +427,20 @@ enum pl_help_open_result pl_help_open_with(const char *program, const char *url,
 	pthread_mutex_unlock(&g_mutex);
 	if (stopping)
 		return PL_HELP_OPEN_FAILED; /* the module is unloading: nothing new is started */
+	char path[1024];
+	if (!find_program(program, path, sizeof(path)))
+		return PL_HELP_OPEN_FAILED;
 	struct child *c = calloc(1, sizeof(*c));
 	if (!c)
 		return PL_HELP_OPEN_FAILED;
-	char *argv[] = {(char *)program, (char *)url, NULL};
-	pid_t pid = 0;
-	if (posix_spawnp(&pid, program, NULL, NULL, argv, PL_ENVIRON) != 0) {
+	int fd = -1;
+	pid_t pid = spawn_opener(path, url, &fd);
+	if (pid <= 0) {
 		free(c);
 		return PL_HELP_OPEN_FAILED;
 	}
 	c->pid = pid;
+	c->fd = fd;
 	c->wait = wait;
 	c->ctx = ctx;
 	c->start_ms = now_ms();
@@ -327,7 +473,7 @@ enum pl_help_open_result pl_help_open_with(const char *program, const char *url,
 	if (watching)
 		return PL_HELP_OPEN_WAITING;
 	free(c);
-	return reap_here(pid);
+	return answer_here(pid, fd);
 }
 
 enum pl_help_open_result pl_help_open(const char *url, pl_help_wait_fn wait, void *ctx)

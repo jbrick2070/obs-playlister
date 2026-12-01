@@ -19,7 +19,8 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 /* The Help button's address and opener (Fadester 1.6.0, help everywhere, design v2 A0 and A6): the language pick
  * against the suite's shared vector file (tests/vectors/help-lang.tsv, the same file as in streamdeck-fadester and
  * midi-fadester), the page URL, and on macOS and Linux the opener's child: a later failure is reported, a success is
- * not, a program that cannot start fails at once, and every child is reaped (no zombie). No test opens a browser. */
+ * not, a program that cannot start fails at once, every child is reaped (no zombie), and an opener still running at
+ * module unload is not this process's child, so it leaves no zombie when it ends later. No test opens a browser. */
 
 #if !defined(_WIN32) && !defined(__APPLE__) && !defined(_POSIX_C_SOURCE)
 #define _POSIX_C_SOURCE 200809L /* nanosleep, waitpid, mkstemp under a strict -std=c17 */
@@ -175,7 +176,8 @@ static void wait_until_idle(void)
 	assert(!pl_help_open_watcher_running_for_test());
 }
 
-/* An opener that outlives the set time and then fails: told once, "ok", and still reaped (by the idle poll). */
+/* An opener that outlives the set time and then fails: told once, "ok"; its late status goes nowhere, and nothing is
+ * left to reap here (the sh was reaped at once, the opener is not this process's child). */
 static void test_late_failure_after_the_time(void)
 {
 	char script[] = "/tmp/pl-help-late-XXXXXX";
@@ -190,8 +192,10 @@ static void test_late_failure_after_the_time(void)
 	int before = __atomic_load_n(&g_calls, __ATOMIC_SEQ_CST);
 	assert(pl_help_open_with(script, "x", on_wait, (void *)&g_calls) == PL_HELP_OPEN_WAITING);
 	wait_for_calls(before + 1);
-	assert(__atomic_load_n(&g_last_ok, __ATOMIC_SEQ_CST) == 1);        /* counted as opened */
-	wait_until_idle();                                                 /* it exited (status 1) and was reaped */
+	assert(__atomic_load_n(&g_last_ok, __ATOMIC_SEQ_CST) == 1); /* counted as opened */
+	wait_until_idle();                                          /* nothing left to hear from */
+	struct timespec ts = {0, 500 * 1000 * 1000};
+	nanosleep(&ts, NULL);                                              /* it has exited (status 1) by now */
 	assert(__atomic_load_n(&g_calls, __ATOMIC_SEQ_CST) == before + 1); /* its late failure is not reported */
 	errno = 0;
 	assert(waitpid(-1, NULL, WNOHANG) == -1 && errno == ECHILD); /* no zombie */
@@ -218,7 +222,7 @@ static void test_one_watcher(void)
 	assert(waitpid(-1, NULL, WNOHANG) == -1 && errno == ECHILD);
 }
 
-/* Module unload, while one opener is still awaited and while the watcher only waits to reap (idle) */
+/* Module unload, after an opener counted as opened and while one is still awaited */
 static void test_shutdown(void)
 {
 	/* an opener that stays running (an xdg-open that runs the browser itself) counts as opened after the set time */
@@ -228,7 +232,7 @@ static void test_shutdown(void)
 	wait_for_calls(before + 1);
 	assert(__atomic_load_n(&g_last_ok, __ATOMIC_SEQ_CST) == 1);
 
-	/* the watcher has nothing to report and waits a second between polls: shutdown wakes it at once */
+	/* nothing is left to hear from: shutdown returns at once */
 	struct timespec start;
 	clock_gettime(CLOCK_MONOTONIC, &start);
 	pl_help_open_shutdown();
@@ -254,6 +258,29 @@ static void test_shutdown(void)
 	wait_for_calls(before + 3);
 	assert(__atomic_load_n(&g_last_ok, __ATOMIC_SEQ_CST) == 0);
 	pl_help_open_shutdown();
+	errno = 0;
+	assert(waitpid(-1, NULL, WNOHANG) == -1 &&
+	       errno == ECHILD); /* the "sleep 3" openers run, but not as children */
+}
+
+/* An opener still running at module unload that exits afterwards, with no watcher left: it leaves no zombie, as it is
+ * not this process's child at all (the sh that started it in the background was reaped at unload). */
+static void test_child_after_shutdown(void)
+{
+	pl_help_open_set_success_after_ms(60000);
+	int before = __atomic_load_n(&g_calls, __ATOMIC_SEQ_CST);
+	assert(pl_help_open_with("sleep", "0.3", on_wait, (void *)&g_calls) == PL_HELP_OPEN_WAITING);
+	pl_help_open_shutdown();
+	wait_for_calls(before + 1); /* told ok at unload */
+	assert(__atomic_load_n(&g_last_ok, __ATOMIC_SEQ_CST) == 1);
+	assert(!pl_help_open_watcher_running_for_test());
+	errno = 0;
+	assert(waitpid(-1, NULL, WNOHANG) == -1 && errno == ECHILD); /* "sleep 0.3" still runs, not as a child */
+	struct timespec ts = {0, 600 * 1000 * 1000};
+	nanosleep(&ts, NULL); /* it has exited by now */
+	errno = 0;
+	assert(waitpid(-1, NULL, WNOHANG) == -1 && errno == ECHILD); /* and left no zombie here */
+	pl_help_open_set_success_after_ms(PL_HELP_SUCCESS_AFTER_MS);
 }
 #endif
 
@@ -267,7 +294,8 @@ int main(void)
 	test_opener_child();
 	test_late_failure_after_the_time();
 	test_one_watcher();
-	test_shutdown(); /* last: it leaves "sleep 3" children running */
+	test_child_after_shutdown();
+	test_shutdown(); /* last: it leaves "sleep 3" openers running */
 #else
 	pl_help_open_shutdown(); /* nothing is watched on Windows: returns at once */
 #endif
