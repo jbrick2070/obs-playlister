@@ -610,9 +610,11 @@ static void update_current_filename_setting(struct media_playlist_source *mps, o
 		return;
 	} else if (mps->actual_media == &mps->playing_copy) {
 		/* an evicted item has no place in its row's list now: the row only (R-DIR-8) */
-		char *shown = pl_url_redacted(mps->actual_media->path);
+		char *plain = pl_path_shown(mps->actual_media->path);
+		char *shown = pl_url_redacted(plain);
 		dstr_catf(&long_desc, "%zu: %s", mps->actual_media->parent->index + 1, shown);
 		bfree(shown);
+		bfree(plain);
 	} else {
 		describe_item(mps->actual_media, &long_desc);
 	}

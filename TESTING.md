@@ -6,11 +6,12 @@ Automated tests run with:
 ctest --test-dir build_x64 -C RelWithDebInfo --output-on-failure --no-tests=error
 ```
 
-### Windows-only tests: run by hand before a release
+### Windows-only tests: also run by hand before a release
 
-CI runs `ctest` on Ubuntu and Arch only; the Windows and macOS jobs only build. The tests below (and every
-`#ifdef _WIN32` part of the others) therefore run only when someone runs `ctest` on Windows, which is done by hand,
-with the command above, before every release:
+CI runs `ctest` on Windows, macOS, Ubuntu and Arch for every pull request and every push to main, so the tests below (and every `#ifdef _WIN32` part
+of the others) run on the Windows runner. Two cases depend on the machine and are skipped where it cannot provide
+them: the mapped case of `test_network_drive` and `test_admin_share`. So that they run unskipped, `ctest` is also run
+by hand on Windows, with the command above, before every release:
 
 - `test-provider-folder`, its Windows-only cases: `test_replaced_folder` (a folder renamed away while another takes
   its name), `test_prefixed_row` (a row typed with `\\?\`), `test_names_ending_in_dot` (folders whose names end
@@ -317,7 +318,7 @@ folder of two or three short videos of different lengths.
 | L.6 | Move the watched folder away, then back | the row keeps its list; its status gives the reason and "using the list read at <time>"; it recovers within the check interval | Pending |
 | L.7 | A local .m3u with relative names (one with a colon, such as `Show:Ep1.mp4`) and a `file:///` line | the entries resolve next to the list, the name with a colon too; the `file:` line plays the file it names | Pending |
 | L.8 | An http(s) .m3u on a real server, and a direct video URL | the list loads (HTTPS included); the video plays | Pending |
-| L.9 | A folder on a network share (NFS or SMB) | the row status (and the log line of the mode change) say it is a network file system; new files show up within the check interval | Pending |
+| L.9 | A folder on a network share (NFS or SMB) | the log line of the mode change says it is a network file system; new files show up within the check interval | Pending |
 | L.10 | Hardware decoding on and off; the Properties dialog and the Browse dialog | both play; the dialogs look and work as on Windows | Pending |
 | L.11 | Open Properties of any Playlister (Linux and Windows) | the version line reads "Playlister 1.6.0" as plain text, without a help icon, and the only thing after it is the Help button (H.1); Esc closes Properties without asking to save (R-LIST-6; the harness checks the line exists and is no setting) | Pending |
 | L.12 | A folder row with subfolders on. Note `sysctl fs.inotify.max_queued_events`, then `sudo sysctl fs.inotify.max_queued_events=64`; in one burst create 500 files and a new subfolder in the folder, then add a video to that subfolder. Restore the sysctl afterwards | the log shows the overflow ("more changes than the buffer holds; listing it again"), and the new video joins within about 3 s, not only at the next check (R-LNX-3) | Pending |
@@ -377,7 +378,7 @@ section was run inside OBS.
 
 | # | Check | Expected | Result |
 |---|-------|----------|--------|
-| S.1 | Add a new Playlister source in a scene that is in Program; look at the window | Top to bottom: "Changes here go live at once.", Playlist, Status ("Nothing to play yet. Press + at the right of Playlist, ..."), Refresh, Loop playlist, Shuffle, Now playing, Next, Play item, Play now, Show advanced options, the hotkeys line, "Playlister 1.6.0", the Help button. Nothing else (the warning row under Help appears only after a failed open, H.3) | Pending |
+| S.1 | Add a new Playlister source in a scene that is in Program; look at the window | Top to bottom: "Changes here go live at once.", Playlist, Status ("Nothing to play yet. Press + at the right of Playlist, ..."), Refresh, "Press Refresh to update Status, Now playing, Next and the Play item list.", Loop playlist, Shuffle, Now playing, Next, Play item, Play now, Show advanced options, the hotkeys line, "Playlister 1.6.0", the Help button. Nothing else (the warning row under Help appears only after a failed open, H.3) | Pending |
 | S.2 | Press + at the right of Playlist, Add Files, pick two videos | Status changes at once, without Refresh, to two lines "1: new; press Refresh for its status" and "2: new; ..."; the first video plays; after Refresh: "1: file", "2: file", Now playing "1: <path>", Next "2: <path>" | Pending |
 | S.3 | Tick Show advanced options; untick it | The advanced options appear under the box and go away again; with Freeze the list during playback off there is no Apply waiting changes button, with it on there is | Pending |
 | S.4 | Studio Mode on. Add a Playlister to the Preview scene, add a file, press OK. Open Properties again | Nothing plays in Preview. Status ends with "Waiting: plays when its scene is in Program." Fade the scene to Program: it plays, and after Refresh the line is gone | Pending |
@@ -414,7 +415,7 @@ that went away) and one changed text; like the rest of the second pass they have
 |---|-------|----------|--------|
 | P.1 | A folder row of several videos and a file row. In Properties, at the top, open the **Play item** list | Each entry reads place, name, folder: "1-2: clip-02.mp4 (D:/shows/loops)", "2: intro.mp4 (D:/shows)". In a narrow window the name is still readable | Pending |
 | P.2 | A playlist row whose `.m3u` has `#EXTINF` titles; a web address row for a stream with no path (for example `https://example.com`) | The playlist's entries read "1-1: <title> - <file name> (<folder or address>)"; the stream reads "2: example.com" | Pending |
-| P.3 | Two or more rows, all read; press **Refresh** under Status | After the row lines, one line "N items to play", N being the sum of what the rows play. With a single row there is no such line. Add a row for a folder that does not exist, Refresh: the line is gone | Pending |
+| P.3 | Two or more rows, all read; press **Refresh** under Status | After the row lines, one line "N items to play", N being the sum of what the rows play. With a single row, or fewer than 2 items in all, there is no such line | Pending |
 | P.3b | A folder row and a file row, both read. Rename the folder on disk, wait for "folder not found", Refresh. Then set **Play** to "Only the newest file" with a folder of five files and a file row, Refresh | While the folder row reads "... folder not found ...; using the list read at ..." there is no "items to play" line. In the newest mode the rows read "1: folder - 1 of 5 files", "2: file" and the line reads "2 items to play" | Pending |
 | P.4 | A folder row with two files that cannot play (for example text files renamed to `.mp4`) and one that can; let it play through once; Refresh | The row reads "... 3 files; 2 files could not be played (<name>, <name>)" in the warning colour | Pending |
 | P.5 | Tick **Show advanced options**, then **Freeze the list during playback**. Hover over the checkbox | The tooltip is one sentence. The button **Apply waiting changes** appears under it; untick the box and it is gone (never greyed out) | Pending |
@@ -433,9 +434,9 @@ REQUIREMENTS section 2b). There, `test-provider-folder` drives real folders thro
 paired by inode, a rename chain, subfolders, a missing folder) and the shared-lock probe, `test-fold-key` checks the
 macOS key folding (upper case, NFC, backslash kept), `test-fetch` runs every fetch case against the system libcurl,
 and `test-provider-list` reads local playlists with the POSIX path rules. CI has no display and no OBS for the
-runtime harness, so these checks are for the owner on a real Mac (R-MAC-6). A first check was made on 2026-11-17 in
-OBS 33.0.1 on an Apple Silicon Mac (M6, macOS 27.3): the plugin loads, its vendor requests answer, a Playlister
-source is created, and OBS quits with 0 memory leaks. The items below are still to be run one by one.
+runtime harness, so these checks are for the owner on a real Mac (R-MAC-6). A first check of an earlier CI build (0.5.1) was made
+on 2026-11-16 in OBS 33.0.1 on an Apple Silicon Mac (M6, macOS 27.3): the plugin loads, a Playlister source is created, and OBS quits
+with 0 memory leaks. The items below are still to be run one by one.
 
 Setup: a Mac with macOS 13 or later and OBS 33. Note whether it is Apple Silicon or Intel (ideally run M.1 to M.4 on
 both). Download the `.pkg` and the `.tar.xz` from the PR's macOS CI artifact or a release. A folder of two or three
@@ -455,7 +456,7 @@ names the version the Mac build came in; the items run on the current build (1.6
 | M.9 | A folder row with subfolders on: make a new subfolder with a video in it (made elsewhere and moved in); then rename the subfolder | the video joins within about 3 s; after the rename it is still listed (R-MAC-2) | Pending |
 | M.10 | Move the watched folder to the Trash, then put it back | the row keeps its list; its status gives the reason and "using the list read at <time>"; it recovers within the check interval | Pending |
 | M.11 | A folder row on Desktop or in Documents, the first time | macOS asks whether OBS may access the folder. Answer Don't Allow: the row says access denied and the log line names System Settings > Privacy & Security; allow it there, restart OBS: the folder plays (R-MAC-5) | Pending |
-| M.12 | A folder on an SMB share mounted in Finder (`/Volumes/<share>`), with files added from another computer | the row status (and the log line of the mode change) say it is a network volume; new files show up within the check interval; copying a large file onto the share from another computer: it joins only once the copy has finished | Pending |
+| M.12 | A folder on an SMB share mounted in Finder (`/Volumes/<share>`), with files added from another computer | the log line of the mode change says it is a network volume; new files show up within the check interval; copying a large file onto the share from another computer: it joins only once the copy has finished | Pending |
 | M.13 | While a folder row on the SMB share plays, disconnect the share (pull the network or stop the server), then close the source or quit OBS | OBS does not crash; if a call hangs, the log says "still waiting for the worker to finish a call" after 5 s and OBS goes on once macOS gives up on the share (R-MAC-3, residual risk below) | Pending |
 | M.14 | An iCloud Drive folder with a file set to "Remove Download" (cloud only) | the file is listed but not opened or downloaded by Playlister; it plays only when OBS opens it (R-DIR-5, R-MAC-2) | Pending |
 | M.15 | A local .m3u with relative names and a `file:///` line; an http(s) .m3u on a real server; a direct video URL; an HLS stream | the entries resolve next to the list; the list loads over HTTPS; the URL and the stream play | Pending |
@@ -522,8 +523,8 @@ stand-in opener first on its PATH: `mkdir -p /tmp/pl-fake && printf '#!/bin/sh\n
   written is held back by the stability rule (size and time unchanged across two samples 2 s apart) and by a shared
   lock that a writer holding an exclusive lock refuses; a writer that pauses for more than 2 s mid-copy could let a
   partial file in.
-- macOS: built and `ctest`-tested in CI, and given a first check in OBS 33.0.1 on an Apple Silicon Mac (2026-11-17:
-  loads, vendor requests answer, a source is created, 0 memory leaks on quit); the `.pkg` and plugin are unsigned and
+- macOS: built and `ctest`-tested in CI, and given a first check in OBS 33.0.1 on an Apple Silicon Mac (2026-11-16,
+  an earlier CI build (0.5.1): loads, a source is created, 0 memory leaks on quit); the `.pkg` and plugin are unsigned and
   not notarized, and the manual items M.1 to M.17 above have not been run one by one.
 - Linux: the runtime harness passed in OBS 32.2 on Ubuntu 24.04 (software rendering, 2026-11-01); the manual items L.1 to L.11
   above (dialogs, real desktops, network shares, Arch) have not run.

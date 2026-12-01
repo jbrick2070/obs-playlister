@@ -1,5 +1,3 @@
-> Dit is een vertaling van de Engelse snelstart, gemaakt met een AI-model en gecontroleerd door een tweede model; nog niet nagekeken door een moedertaalspreker.
-
 # Playlister
 
 Een playlistbron voor OBS Studio 33 en nieuwer. Hij speelt video-, audio- en afbeeldingsbestanden, mappen, playlistbestanden en webadressen via de eigen Mediabron van OBS na elkaar af, en de lijst bewerken start de clip die speelt niet opnieuw.

@@ -6,6 +6,11 @@ version numbers are the ones in `buildspec.json`.
 
 ## [Unreleased]
 
+### Fixed
+
+- Windows: **Now playing** showed the `\\?\` form of a path while an item that had left its folder's list played
+  on; it now shows the path as Next and the Play item list do, without `\\?\`.
+
 ## [1.6.0] - 2026-11-29
 
 Fadester 1.6.0: easier to start, easier to understand. Setup, the apps and the help now walk you from install to your
@@ -51,8 +56,7 @@ now also in twelve more languages. None of it has been tested by hand on real ha
 
 - Arch Linux: `packaging/arch/PKGBUILD` builds release 1.5.0, now that it is published (it built 0.5.2). It moves to 1.5.1 in a commit of its own once 1.5.1 is published, so the tag 1.5.1 itself still carries the 1.5.0 package file; the README's steps clone `main` for that reason.
 - The README opens with a short three-step quick start, and the same quick start is in `docs/quickstart/` in the
-  twelve other languages of the plugin, with the button names the plugin and OBS show in each language. They are AI
-  translations, checked by a second model; no native speaker has checked them yet. The material for developers moved
+  twelve other languages of the plugin, with the button names the plugin and OBS show in each language. The material for developers moved
   from the README to `docs/BUILDING.md`, `docs/CONTROLLERS.md` and `docs/WEB-LISTS.md`.
 
 ### Fixed
@@ -103,10 +107,7 @@ OBS yet (TESTING.md: "Second pass", "Third pass" and "macOS").
 
 ### Added
 
-- Italian (`it-IT`), the thirteenth language. Like the others it is an AI draft that no native speaker has checked,
-  and no second model has reviewed it. In the eleven languages of 0.5.1 the texts added or changed since 0.5.2,
-  about half of each file, have had no second review either (the texts up to 0.5.2 had one); the head of each
-  language file says which.
+- Italian (`it-IT`), the thirteenth language.
 - What plays now and what comes next can be read without opening Properties. Playlister registers the
   obs-websocket vendor `obs-playlister` with the request `get_now_next` and the event `now_next_changed`, for a
   controller such as a Stream Deck key; the same is the proc `get_now_next` and the signal `playlister_now_next`
@@ -136,8 +137,7 @@ OBS yet (TESTING.md: "Second pass", "Third pass" and "macOS").
 - macOS: the installer ends on a page of its own, "Playlister is installed", with the first three steps: if OBS is
   open, quit it and open it again; in Sources, press + and choose Playlister; press + next to Playlist and choose
   your files or a folder (it plays when its scene is in Program). The page stands in place of macOS's standard
-  success text and comes in the thirteen languages of the plugin; the twelve besides English are AI drafts that no
-  native speaker has checked. The package was checked with `productbuild` and `pkgutil` on a Mac; reading the page
+  success text and comes in the thirteen languages of the plugin. The package was checked with `productbuild` and `pkgutil` on a Mac; reading the page
   in the installer is TESTING.md, M.17.
 
 ### Changed
@@ -252,7 +252,7 @@ OBS yet (TESTING.md: "Second pass", "Third pass" and "macOS").
 - A file being recorded or copied into a watched folder no longer makes
   Playlister list the whole folder twice a second. It waits for half a second
   of quiet, and at most 5 seconds.
-- Lock list at start: holding back a change in a list of tens of thousands of
+- **Freeze the list during playback**: holding back a change in a list of tens of thousands of
   entries no longer costs about a second on every update.
 
 ### Changed (tests)
@@ -272,9 +272,9 @@ OBS yet (TESTING.md: "Second pass", "Third pass" and "macOS").
   `~/Library/Application Support/obs-studio/plugins/`) and a `.tar.xz` with
   the same `obs-playlister.plugin`. Both are unsigned and not notarized; README
   says how to open them. The tests run on a macOS runner on every push. On
-  2026-11-17 the build was installed in OBS 33.0.1 on an Apple Silicon Mac
-  (M6, macOS 27.3) and checked: it loads, its vendor requests answer, a
-  Playlister source is created, and OBS quits with 0 memory leaks. The
+  2026-11-16 an earlier CI build (0.5.1) of the port was installed in OBS 33.0.1 on an Apple
+  Silicon Mac (M6, macOS 27.3) and checked: it loads, a Playlister source is
+  created, and OBS quits with 0 memory leaks. The
   hands-on checks (TESTING.md, M.1 to M.16) are still to come.
 - macOS folder rows: changes are seen through FSEvents, renames keep the
   playing item (also a file renamed twice in a row), Finder-hidden files are

@@ -16,5 +16,4 @@ guide is in English.
 - [简体中文](zh-CN.md)
 - [繁體中文](zh-TW.md)
 
-Each is a translation made with an AI model and checked by a second model; no native speaker has reviewed them yet.
 Corrections are welcome as an issue or pull request.

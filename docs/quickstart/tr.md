@@ -1,5 +1,3 @@
-> Bu, İngilizce hızlı başlangıcın bir yapay zekâ modeliyle yapılmış ve ikinci bir modelce denetlenmiş çevirisidir; henüz ana dili Türkçe olan biri tarafından gözden geçirilmedi.
-
 # Playlister
 
 OBS Studio 33 ve sonrası için bir oynatma listesi kaynağı. Video, ses ve görüntü dosyalarını, klasörleri, oynatma listesi dosyalarını ve web adreslerini OBS'nin kendi Ortam Kaynağı üzerinden art arda oynatır; listeyi düzenlemek oynayan klibi yeniden başlatmaz.

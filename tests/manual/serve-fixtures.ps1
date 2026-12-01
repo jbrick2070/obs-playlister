@@ -12,7 +12,7 @@
 #   /html                   an HTML page that is not a directory index
 #   /redirect/<n>           <n> redirects, then the vlc.m3u fixture (/redirect/0 is the list itself)
 #   /status/<code>          an empty response with that status (429, 503, 404, ...)
-#   /hang                   accepts, then never answers (the 60 s deadline; removing the source meanwhile)
+#   /hang                   accepts, then never answers (the 30 s receive timeout; removing the source meanwhile)
 #   /hang-body              headers and 10 bytes of 1000, then nothing
 #   /big                    a 17 MB list body (over the 16 MB cap)
 #   /gzip-at-cap            a gzip body that inflates to exactly 16 MB
