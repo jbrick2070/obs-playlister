@@ -437,12 +437,12 @@ code is written), one commit and one push.
 3. The ten files (R-I18N-3). Claude drafts each from `en-US.ini`, keeping "Playlister", OBS's own terms as OBS's
    translations use them (Properties, Studio Mode, Media Source), and placeholders. Gemini (agy, Gemini 4 Argon High,
    read-only) then reviews each draft against the English and lists errors and awkward wording; Claude takes what holds
-   and records what it did not take. Each file starts with a comment: an AI-drafted translation, reviewed by a second
-   model, corrections welcome. README says the same and how to send corrections.
+   and records what it did not take. No AI labels in the files or README (owner, 2026-11-30);
+   README says how to report a problem.
    As built: strings whose English matches OBS's own en-US text word for word start from OBS's official translations
    (22 to 25 per file); Claude drafted the rest; Gemini's review gave 152 corrections across the ten files and all were
    taken, including some to OBS's own strings, so where they differ Gemini's wording wins. A Sonnet 5.5 review then
-   fixed four small slips (two copied from OBS's files). Each file has a three-line header; README has a Languages
+   fixed four small slips (two copied from OBS's files). Each file has a one-line header; README has a Languages
    section. Dutch (`nl-NL`), the eleventh, added the same way on 2026-11-01 (operator, before the demo reel v2): 22
    strings start from OBS's Dutch (its "Netwerk Caching" written as one word, a stray space dropped); loanwords Dutch
    VJs use (playlist, download) kept; Gemini's review gave six points, five taken, and the OneDrive label follows

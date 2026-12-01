@@ -1,5 +1,3 @@
-> Ceci est une traduction du démarrage rapide anglais, faite avec un modèle d'IA et vérifiée par un second modèle ; aucun locuteur natif ne l'a encore relue.
-
 # Playlister
 
 Une source de liste de lecture pour OBS Studio 33 et versions ultérieures. Elle lit des fichiers vidéo, audio et image, des dossiers, des fichiers de liste de lecture et des adresses web via la propre Source média d'OBS, l'un après l'autre, et modifier la liste ne redémarre pas le clip en cours.

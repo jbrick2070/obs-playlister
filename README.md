@@ -186,11 +186,10 @@ Playlister follows the language OBS runs in (**Settings > General > Language**; 
 Besides English it speaks Simplified Chinese, Spanish, Brazilian Portuguese, Russian, Japanese, German, French,
 Italian, Korean, Traditional Chinese, Turkish and Dutch.
 
-Where OBS itself already translates a string, Playlister starts from OBS's own translation. The rest was drafted by
-an AI model (Claude), and the texts up to 0.5.2 were reviewed by a second one (Gemini), whose corrections were
-taken; the Italian file and the texts changed since have had no second review. No native speaker has checked any
-of it yet. If something reads wrong in your language, please open an issue or a pull request: the files are in
+Where OBS itself already translates a string, Playlister uses OBS's own translation. The files are in
 `data/locale/`, one per language, and `en-US.ini` is the English source.
+
+Found a problem or a wrong translation? Report it on [GitHub Issues](https://github.com/jbrick2070/obs-playlister/issues).
 
 ## Limitations
 

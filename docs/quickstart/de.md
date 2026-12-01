@@ -1,5 +1,3 @@
-> Dies ist eine Übersetzung der englischen Kurzanleitung, erstellt mit einem KI-Modell und von einem zweiten Modell geprüft; noch nicht von Muttersprachlern geprüft.
-
 # Playlister
 
 Eine Wiedergabelisten-Quelle für OBS Studio 33 und neuer. Sie spielt Video-, Audio- und Bilddateien, Ordner, Wiedergabelisten-Dateien und Webadressen über die eigene Medienquelle von OBS nacheinander ab, und eine Änderung der Liste startet den laufenden Clip nicht neu.

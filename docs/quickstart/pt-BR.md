@@ -1,5 +1,3 @@
-> Esta é uma tradução do início rápido em inglês, feita com um modelo de IA e verificada por um segundo modelo; ainda sem revisão de falantes nativos.
-
 # Playlister
 
 Uma fonte de lista de reprodução para o OBS Studio 33 ou mais recente. Reproduz arquivos de vídeo, áudio e imagem, pastas, arquivos de playlist e endereços web pela própria Fonte de mídia do OBS, um após o outro, e editar a lista não reinicia o clipe que está tocando.
