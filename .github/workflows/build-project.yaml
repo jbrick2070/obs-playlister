@@ -74,7 +74,7 @@ jobs:
   macos-build:
     name: Build for macOS 🍏
     # macOS 13.0+ universal (arm64 + x86_64): build, ctest, .pkg and .tar.xz, as midi-fadester builds it (REQUIREMENTS D-5, R-MAC-1)
-    runs-on: macos-15
+    runs-on: macos-26
     needs: check-event
     defaults:
       run:
