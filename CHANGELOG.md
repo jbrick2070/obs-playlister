@@ -18,21 +18,25 @@ None of it has been tested by hand in a live OBS yet (TESTING.md).
 - Help, one click away (R-UX-24): under the version line at the bottom of the source's Properties, a **Help** button
   opens Playlister's page of Fadester Help in the language OBS runs in (English if Fadester Help isn't in that
   language), on Windows, macOS and Linux, without OBS's "Open this link?" question. If no browser opens (also when
-  `open` or `xdg-open` starts and then fails), a line under the button gives the address once, and the OBS log has it
-  too. An opener still running after 10 seconds counts as opened (a failure it reports after that is not shown), one
-  thread watches every opener however often Help is clicked, and OBS waits for no Help opener when it unloads
-  Playlister. New texts `Help`, `Help.Tooltip` and `HelpNoBrowser` in all 13 languages, with OBS's own word for Help
-  (as its Help menu: Italian *Aiuto*, Dutch *Hulp*).
+  `open` or `xdg-open` starts and then fails), a line under the button gives the address once, as a link that a
+  right-click copies, and the OBS log has it too. An opener still running after 10 seconds counts as opened (a failure
+  it reports after that is not shown), one thread watches every opener however often Help is clicked, OBS waits for
+  no Help opener when it unloads Playlister, and an opener is not left behind as a zombie process, even after
+  Playlister is unloaded (on any system that reaps orphaned processes, as desktops do). In Properties without a source
+  (nothing to redraw later), Help waits up to half a second for the opener's answer, and a later failure shows the
+  next time such Properties open, within 30 seconds. New texts `Help`, `Help.Tooltip` and `HelpNoBrowser` in all 13
+  languages, with OBS's own word for Help (as its Help menu: Italian *Aiuto*, Dutch *Hulp*).
 - `tests/vectors/help-lang.tsv`, the Fadester suite's shared language vectors (the same file in streamdeck-fadester and
   midi-fadester, checked by its SHA-256), and the tests `test-help` (vectors, page URL, the opener's child reported
   and reaped on macOS and Linux, the 10-second rule, unload), `test-help-button` (the rows on a headless libobs: a
-  failure at once, a later failure rebuilding Properties through the source's weak reference), `check-help-label`
+  failure at once, a later failure rebuilding Properties through the source's weak reference, a later failure in
+  Properties without a source; run under Xvfb in the Linux CI jobs), `check-help-label`
   (Help in OBS's words) and `check-help-row`.
 
 ### Changed
 
-- Version 1.6.0, with every other product of the Fadester suite (`buildspec.json`; Properties ends with
-  "Playlister 1.6.0").
+- Version 1.6.0, with every other product of the Fadester suite (`buildspec.json`; the version line near the end of
+  Properties reads "Playlister 1.6.0", followed only by the Help button).
 - Arch Linux: `packaging/arch/PKGBUILD` builds release 1.5.1, now that it is published. It moves to 1.6.0 in a commit
   of its own once 1.6.0 is published, so the tag 1.6.0 itself still carries the 1.5.1 package file.
 

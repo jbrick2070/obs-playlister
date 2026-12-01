@@ -17,9 +17,11 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 */
 
 /* The Help rows of Properties on a headless libobs (R-UX-24): the button and the hidden HelpNoBrowser row come last; a
- * failure known at once shows the row in the same window; a failure found later by the watcher thread goes through the
- * weak reference to the source, is kept, and rebuilds the Properties (OBS's update_properties signal), where the row
- * shows the address once; a source gone by then is left alone. A stand-in opener is used: no browser is opened. */
+ * failure known at once shows the row in the same window, the address as a link (copyable); a failure found later by
+ * the watcher thread goes through the weak reference to the source, is kept, and rebuilds the Properties (OBS's
+ * update_properties signal), where the row shows the address once; a source gone by then is left alone. Properties
+ * without a source wait a moment for a later answer and show a failure in the same window; one reported after that
+ * shows in the next such Properties, once. A stand-in opener is used: no browser is opened. */
 
 #undef NDEBUG
 #include <assert.h>
@@ -36,17 +38,22 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 
 #include "obs/help-button.h"
 
+/* a translation with the characters rich text reads as markup (none of the 13 has them; one may one day) */
+static bool g_markup_text;
+
 /* English texts, as en-US.ini has them (check-locale-keys and check-locale-files test the real files) */
 const char *obs_module_text(const char *key)
 {
 	if (strcmp(key, "Help") == 0)
 		return "Help";
 	if (strcmp(key, "HelpNoBrowser") == 0)
-		return "No web browser opened. The help is at %1";
+		return g_markup_text ? "Tom & \"Jerry\" <b>: %1 >" : "No web browser opened. The help is at %1";
 	return key;
 }
 
 #define URL_DE "https://jbrick2070.github.io/streamdeck-fadester/help/de/playlister.html"
+/* the row as OBS's info label gets it: the address is a link there, which a right-click copies */
+#define ROW_DE "No web browser opened. The help is at <a href=\"" URL_DE "\">" URL_DE "</a>"
 
 /* ctest's SKIP_RETURN_CODE for this test (tests/CMakeLists.txt) */
 #define SKIPPED 77
@@ -176,17 +183,18 @@ int main(void)
 {
 	pl_test_no_crash_dialogs();
 	if (!obs_startup("de-DE", NULL, NULL)) {
-#if defined(_WIN32) || defined(__APPLE__)
-		assert(!"obs_startup failed"); /* headless libobs always starts here: a real failure */
-#else
-		/* libobs on Linux opens an X display for its hotkeys (obs-nix-x11.c) and cannot start without one (the CI
-		 * build jobs have none): reported skipped to ctest (SKIP_RETURN_CODE), never passed. */
+#if !defined(_WIN32) && !defined(__APPLE__)
+		/* libobs on Linux opens an X display for its hotkeys (obs-nix-x11.c) and cannot start without one: with no
+		 * DISPLAY at all (a desktop-less build machine) it is reported skipped to ctest (SKIP_RETURN_CODE), never
+		 * passed. With a DISPLAY (CI runs ctest under xvfb-run) a failure is a real one. */
 		const char *display = getenv("DISPLAY");
-		fprintf(stderr,
-			"test-help-button: SKIPPED: libobs could not start (DISPLAY=%s; it needs an X display)\n",
-			display ? display : "(not set)");
-		return SKIPPED;
+		if (!display || !display[0]) {
+			fprintf(stderr,
+				"test-help-button: SKIPPED: no DISPLAY (libobs needs an X display; try xvfb-run)\n");
+			return SKIPPED;
+		}
 #endif
+		assert(!"obs_startup failed");
 	}
 	obs_register_source(&test_source_info);
 	pl_help_button_set_opener_for_test(stand_in_opener);
@@ -219,7 +227,7 @@ int main(void)
 	g_result = PL_HELP_OPEN_FAILED;
 	assert(obs_property_button_clicked(help, source));
 	assert(obs_property_visible(row));
-	assert(strcmp(obs_property_description(row), "No web browser opened. The help is at " URL_DE) == 0);
+	assert(strcmp(obs_property_description(row), ROW_DE) == 0);
 	assert(os_atomic_load_long(&g_updates) == 0);
 	/* clicked again and opened: the row goes (true redraws the window) */
 	g_result = PL_HELP_OPEN_DONE;
@@ -246,7 +254,7 @@ int main(void)
 	obs_properties_destroy(props);
 	props = obs_source_properties(source); /* what OBS does on update_properties */
 	assert(obs_property_visible(row_of(props)));
-	assert(strcmp(obs_property_description(row_of(props)), "No web browser opened. The help is at " URL_DE) == 0);
+	assert(strcmp(obs_property_description(row_of(props)), ROW_DE) == 0);
 	obs_properties_destroy(props);
 	props = obs_source_properties(source); /* reopened: shown once, so hidden now */
 	assert(!obs_property_visible(row_of(props)));
@@ -270,7 +278,83 @@ int main(void)
 	g_result = PL_HELP_OPEN_FAILED;
 	assert(obs_property_button_clicked(help, NULL));
 	assert(obs_property_visible(row_of(props)));
+	assert(strcmp(obs_property_description(row_of(props)), ROW_DE) == 0);
 	obs_properties_destroy(props);
+
+	/* without a source, the opener starts and answers later: the click waits for it (nothing can be rebuilt later).
+	 * Opened: nothing shows */
+	props = obs_get_source_properties("pl_test_help_source");
+	help = obs_properties_get(props, PL_HELP_PROPERTY);
+	g_result = PL_HELP_OPEN_WAITING;
+	g_late_delay_ms = 20;
+	g_late_ok = true;
+	assert(!obs_property_button_clicked(help, NULL));
+	assert(!obs_property_visible(row_of(props)));
+	wait_for(&g_late_threads_done, 4);
+	/* failed: the row shows in the same window, no rebuild asked for */
+	g_late_ok = false;
+	assert(obs_property_button_clicked(help, NULL));
+	assert(obs_property_visible(row_of(props)));
+	assert(strcmp(obs_property_description(row_of(props)), ROW_DE) == 0);
+	wait_for(&g_late_threads_done, 5);
+	obs_properties_destroy(props);
+	props = obs_get_source_properties("pl_test_help_source"); /* shown in that window already: not again */
+	assert(!obs_property_visible(row_of(props)));
+
+	/* failed after the click stopped waiting: kept, and shown once by the next Properties without a source */
+	help = obs_properties_get(props, PL_HELP_PROPERTY);
+	pl_help_button_set_sourceless_wait_ms_for_test(30);
+	g_late_delay_ms = 600; /* far beyond the 30 ms wait, even on a slow runner */
+	assert(!obs_property_button_clicked(help, NULL));
+	assert(!obs_property_visible(row_of(props)));
+	obs_properties_destroy(props);
+	wait_for(&g_late_threads_done, 6);
+	props = obs_get_source_properties("pl_test_help_source");
+	assert(obs_property_visible(row_of(props)));
+	assert(strcmp(obs_property_description(row_of(props)), ROW_DE) == 0);
+	obs_properties_destroy(props);
+	props = obs_get_source_properties("pl_test_help_source");
+	assert(!obs_property_visible(row_of(props)));
+
+	/* a kept address goes with the next click: one that opens leaves nothing to show */
+	help = obs_properties_get(props, PL_HELP_PROPERTY);
+	assert(!obs_property_button_clicked(help, NULL));
+	wait_for(&g_late_threads_done, 7);
+	g_result = PL_HELP_OPEN_DONE;
+	assert(!obs_property_button_clicked(help, NULL));
+	obs_properties_destroy(props);
+	props = obs_get_source_properties("pl_test_help_source");
+	assert(!obs_property_visible(row_of(props)));
+	obs_properties_destroy(props);
+
+	/* a later failure not shown within the time it is kept is dropped: it no longer belongs to a click anyone
+	 * remembers */
+	pl_help_button_set_sourceless_max_age_ms_for_test(50);
+	g_result = PL_HELP_OPEN_WAITING;
+	props = obs_get_source_properties("pl_test_help_source");
+	help = obs_properties_get(props, PL_HELP_PROPERTY);
+	assert(!obs_property_button_clicked(help, NULL));
+	obs_properties_destroy(props);
+	wait_for(&g_late_threads_done, 8);
+	os_sleep_ms(150);
+	props = obs_get_source_properties("pl_test_help_source");
+	assert(!obs_property_visible(row_of(props)));
+	obs_properties_destroy(props);
+	pl_help_button_set_sourceless_max_age_ms_for_test(0);
+	pl_help_button_set_sourceless_wait_ms_for_test(0);
+	assert(os_atomic_load_long(&g_rebuilds_asked) == 1); /* nothing without a source asked for a rebuild */
+
+	/* a translation with &, quotes, < and > reaches OBS's label escaped, so the label shows it as written and only the
+	 * address is a link */
+	g_markup_text = true;
+	g_result = PL_HELP_OPEN_FAILED;
+	props = obs_get_source_properties("pl_test_help_source");
+	help = obs_properties_get(props, PL_HELP_PROPERTY);
+	assert(obs_property_button_clicked(help, NULL));
+	assert(strcmp(obs_property_description(row_of(props)),
+		      "Tom &amp; &quot;Jerry&quot; &lt;b&gt;: <a href=\"" URL_DE "\">" URL_DE "</a> &gt;") == 0);
+	obs_properties_destroy(props);
+	g_markup_text = false;
 
 	pl_help_button_set_opener_for_test(NULL);
 	pl_help_button_set_rebuild_observer_for_test(NULL);
