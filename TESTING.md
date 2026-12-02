@@ -28,6 +28,11 @@ by hand on Windows, with the command above, before every release:
 | 2026-11-27 | Windows 11 Home 26200, Visual Studio 2022 Build Tools | branch `review-fixes-2026-11-27`, RelWithDebInfo | 40 of 40 passed (with `test-subfolder-failures`, which CI runs too); the mapped case of `test_network_drive` and `test_admin_share` ran (not skipped). One earlier full run had `test-fetch` (not changed on the branch) fail once; it passed when run again and in the next full runs |
 | 2026-11-27 | Windows 11 Home 26200, Visual Studio 2022 Build Tools | branch `release/1.5.1` (version 1.5.1), RelWithDebInfo | 40 of 40 passed in one full run; the mapped case of `test_network_drive` and `test_admin_share` ran (not skipped) |
 
+### After publishing a release
+
+- After publishing 1.7.0: set pkgver=1.7.0 and the sha256 in packaging/arch/PKGBUILD (the sha256 of the GitHub
+  archive of tag 1.7.0), in a commit of its own. The PKGBUILD downloads the tag's archive, so this cannot be done before.
+
 ## Runtime harness (automated, needs OBS)
 
 `tests/obs/run-harness.ps1` runs `tests/obs/playlister-harness.lua` inside a portable OBS 33 and drives one
@@ -461,7 +466,7 @@ names the version the Mac build came in; the items run on the current build (1.7
 | M.14 | An iCloud Drive folder with a file set to "Remove Download" (cloud only) | the file is listed but not opened or downloaded by Playlister; it plays only when OBS opens it (R-DIR-5, R-MAC-2) | Pending |
 | M.15 | A local .m3u with relative names and a `file:///` line; an http(s) .m3u on a real server; a direct video URL; an HLS stream | the entries resolve next to the list; the list loads over HTTPS; the URL and the stream play | Pending |
 | M.16 | Properties and the Browse dialog; OBS in German and Japanese (as T.1, T.2) | the dialogs look and work as on Windows; the version line reads "Playlister <version>"; the text is translated and fits | Pending |
-| M.17 | Run the `.pkg` once more and read the installer itself: the name in its title, and the last page after it has installed. Then set the Mac's language to German or Japanese (System Settings > General > Language & Region) and run it again | The installer is titled "Playlister", not "obs-playlister". The last page reads "Playlister is installed" and three steps in place of macOS's standard success text: if OBS is open, quit it and open it again; in Sources, press + and choose Playlister; press + next to Playlist and choose your files or a folder (it plays when its scene is in Program). In German or Japanese the page is in that language, and its words for Sources, Playlist and Program are the ones OBS and Playlister show in that language (1.5.0) | Pending |
+| M.17 | Run the `.pkg` once more and read the installer itself: the name in its title, and the last page after it has installed. Then set the Mac's language to German or Japanese (System Settings > General > Language & Region) and run it again | The installer is titled "Playlister" and the version (1.7.0 now), not "obs-playlister". The last page reads "Playlister is installed" and three steps in place of macOS's standard success text: if OBS is open, quit it and open it again; in Sources, press + and choose Playlister; press + next to Playlist and choose your files or a folder (it plays when its scene is in Program). In German or Japanese the page is in that language, and its words for Sources, Playlist and Program are the ones OBS and Playlister show in that language (1.5.0) | Pending |
 
 ## Help button (1.7.0)
 
