@@ -16,7 +16,7 @@ You should have received a copy of the GNU General Public License along
 with this program. If not, see <https://www.gnu.org/licenses/>
 */
 
-/* The Help button's address and opener (Fadester 1.6.0, help everywhere, design v2 A0 and A6): the language pick
+/* The Help button's address and opener (Fadester 1.7.0, help everywhere, design v2 A0 and A6): the language pick
  * against the suite's shared vector file (tests/vectors/help-lang.tsv, the same file as in streamdeck-fadester and
  * midi-fadester), the page URL, and on macOS and Linux the opener's child: a later failure is reported, a success is
  * not, a program that cannot start fails at once, every child is reaped (no zombie), and an opener still running at
