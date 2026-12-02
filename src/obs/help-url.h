@@ -18,7 +18,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 
 #pragma once
 
-/* Where the Help button of Playlister's Properties leads (Fadester 1.6.0, help everywhere, design v2 A6): Playlister's
+/* Where the Help button of Playlister's Properties leads (Fadester 1.7.0, help everywhere, design v2 A6): Playlister's
  * page of Fadester Help, the Fadester suite's help home, in the language OBS runs in. The language pick is a copy of
  * Midi Fadester's (src/core/help-url.c there, mfd_help_lang), and both are tested against the suite's shared vector
  * file, tests/vectors/help-lang.tsv. Pure C: no OBS call, so the tests run it without OBS. */

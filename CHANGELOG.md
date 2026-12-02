@@ -4,11 +4,11 @@ All notable changes to Playlister are listed here, newest first. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 version numbers are the ones in `buildspec.json`.
 
-## [1.6.0] - 2026-12-01
+## [1.7.0] - 2026-12-02
 
-Fadester 1.6.0: easier to start, easier to understand. Setup, the apps and the help now walk you from install to your
+Fadester 1.7.0: easier to start, easier to understand. Setup, the apps and the help now walk you from install to your
 first fade, whatever controller you use, or none, with Help one click away in 13 languages, and every label matching
-what OBS shows. Playlister moves to 1.6.0 with the rest of the Fadester suite, and its Properties get a Help button.
+what OBS shows. Playlister moves to 1.7.0 with the rest of the Fadester suite, and its Properties get a Help button.
 None of it has been tested by hand in a live OBS yet (TESTING.md).
 
 ### Added
@@ -37,14 +37,17 @@ None of it has been tested by hand in a live OBS yet (TESTING.md).
 
 ### Changed
 
-- Version 1.6.0, with every other product of the Fadester suite (`buildspec.json`; the version line near the end of
-  Properties reads "Playlister 1.6.0", followed only by the Help button).
-- Arch Linux: `packaging/arch/PKGBUILD` builds release 1.5.1, now that it is published. It moves to 1.6.0 in a commit
-  of its own once 1.6.0 is published, so the tag 1.6.0 itself still carries the 1.5.1 package file.
+- Version 1.7.0, with every other product of the Fadester suite (`buildspec.json`; the version line near the end of
+  Properties reads "Playlister 1.7.0", followed only by the Help button).
+- Arch Linux: `packaging/arch/PKGBUILD` builds release 1.5.1, now that it is published. The tag 1.7.0 itself still
+  carries the 1.5.1 package file, because the PKGBUILD downloads the tag's archive and needs its checksum. After
+  publishing 1.7.0: set pkgver=1.7.0 and the sha256 in `packaging/arch/PKGBUILD`, in a commit of its own.
 - Documentation and translation files: shorter, professional wording.
 
 ### Fixed
 
+- Installers show the version: the Windows installer's file and product version read 1.7.0 (they read 0.0.0.0), and
+  the macOS installer's title reads "Playlister 1.7.0".
 - Windows: **Now playing** showed the `\\?\` form of a path while an item that had left its folder's list played
   on; it now shows the path as Next and the Play item list do, without `\\?\`.
 
@@ -426,7 +429,7 @@ The manual checks in OBS (TESTING.md) are still pending.
 
 - The original Media Playlist Source, renamed and built for OBS 33.
 
-[1.6.0]: https://github.com/jbrick2070/obs-playlister/compare/1.5.1...1.6.0
+[1.7.0]: https://github.com/jbrick2070/obs-playlister/compare/1.5.1...1.7.0
 [1.5.1]: https://github.com/jbrick2070/obs-playlister/compare/1.5.0...1.5.1
 [1.5.0]: https://github.com/jbrick2070/obs-playlister/compare/0.5.2...1.5.0
 [0.5.2]: https://github.com/jbrick2070/obs-playlister/compare/0.5.1...0.5.2
