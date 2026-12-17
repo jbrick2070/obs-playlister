@@ -162,6 +162,18 @@ static void test_location_kind(void)
 	assert(pl_location_kind("https://host.example.com/") == PL_ENTRY_MEDIA);
 }
 
+/* R-UP-93: what is known to bring no picture */
+static void test_audio_only(void)
+{
+	assert(pl_location_audio_only("C:/a/song.mp3") && pl_location_audio_only("C:\\a\\Song.WAV"));
+	assert(pl_location_audio_only("/music/a.flac") && pl_location_audio_only("a.b.opus"));
+	assert(pl_location_audio_only("https://host.example.com/live.aac?token=x#t=1"));
+	assert(!pl_location_audio_only("C:/a/clip.mp4") && !pl_location_audio_only("C:/a/both.mka"));
+	assert(!pl_location_audio_only("C:/a/cover.png") && !pl_location_audio_only("C:/a/mp3"));
+	assert(!pl_location_audio_only("https://radio.example.com/stream"));
+	assert(!pl_location_audio_only("https://host.example.com/play?file=a.mp3") && !pl_location_audio_only(""));
+}
+
 int main(void)
 {
 	pl_test_no_crash_dialogs();
@@ -171,6 +183,7 @@ int main(void)
 	test_empty_filter();
 	test_unc();
 	test_location_kind();
+	test_audio_only();
 	assert(bnum_allocs() == allocations);
 	printf("row kind tests: passed\n");
 	return 0;

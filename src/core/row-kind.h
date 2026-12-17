@@ -52,3 +52,7 @@ bool pl_path_is_unc(const char *path);
 
 /* R-DIR-9: still or media by the extension of the path; a URL's query and fragment do not count */
 enum pl_entry_kind pl_location_kind(const char *location);
+
+/* R-UP-93: sound without a picture, by the extension of the path: such an item brings no first frame to wait for. An
+ * address without an extension (web radio) and a container that may hold either (mka, mp4) are not known to be. */
+bool pl_location_audio_only(const char *location);

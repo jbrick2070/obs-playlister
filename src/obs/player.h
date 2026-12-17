@@ -64,7 +64,7 @@ void pl_player_shutdown(struct pl_player *player);
 
 /* Loads path into the child; loading the path the child already has restarts it, so this is also restart.
  * hold_frame: the load replaces an item whose picture is on screen, so that picture stays until the new item has its
- * first frame (R-BEH-8). */
+ * first frame (R-BEH-8). Without it, a picture still held from before is let go (R-UP-93). */
 void pl_player_load(struct pl_player *player, const char *path, bool is_url, bool still, bool hold_frame);
 void pl_player_play_pause(struct pl_player *player, bool pause);
 /* Whether the last load's URL was taken out of the child (R-UP-87): the child's own state means nothing then */

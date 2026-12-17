@@ -59,7 +59,7 @@ static bool nothing_playable(struct media_playlist_source *mps);
 static bool item_is_still(const struct media_file_data *item);
 static bool hold_shown(struct media_playlist_source *mps);
 static bool state_stopped(enum obs_media_state state);
-static bool picture_on_screen(struct media_playlist_source *mps);
+static bool holds_picture_for(struct media_playlist_source *mps, const struct media_file_data *next);
 static void drop_playing_copy(struct media_playlist_source *mps);
 static enum obs_media_state media_state(struct media_playlist_source *mps);
 
@@ -721,7 +721,7 @@ static void update_media_source(void *data, bool forced)
 	 * path, and unloads first, so an unchanged path restarts too (upstream's should_restart). */
 	if (forced) {
 		pl_player_load(&mps->player, mps->actual_media->path, mps->actual_media->is_url,
-			       item_is_still(mps->actual_media), picture_on_screen(mps));
+			       item_is_still(mps->actual_media), holds_picture_for(mps, mps->actual_media));
 		set_media_state(mps, OBS_MEDIA_STATE_PLAYING);
 		/* any load decides what plays, so a wait for a folder row to settle is over (R-KEY-2), and a stop after
 		 * everything failed is lifted (R-BEH-5) */
@@ -1521,6 +1521,13 @@ static bool picture_on_screen(struct media_playlist_source *mps)
 	return !state_stopped(media_state(mps)) && obs_source_showing(mps->source);
 }
 
+/* Whether the picture on screen stays until the next item has its own (R-BEH-8). An audio file has none, so the old
+ * picture would stand for the whole second that a hold may last, with the new sound under it (R-UP-93). */
+static bool holds_picture_for(struct media_playlist_source *mps, const struct media_file_data *next)
+{
+	return picture_on_screen(mps) && !pl_location_audio_only(next->path);
+}
+
 /* R-DIR-8: with an evicted item's copy current, Restart and Play from stopped start that item again rather than
  * the row's first item; true when it did */
 static bool restart_playing_copy(struct media_playlist_source *mps)
@@ -1528,7 +1535,7 @@ static bool restart_playing_copy(struct media_playlist_source *mps)
 	if (!mps->playing_copy_active || mps->actual_media != &mps->playing_copy)
 		return false;
 	pl_player_load(&mps->player, mps->playing_copy.path, mps->playing_copy.is_url,
-		       item_is_still(&mps->playing_copy), picture_on_screen(mps));
+		       item_is_still(&mps->playing_copy), holds_picture_for(mps, &mps->playing_copy));
 	set_media_state(mps, OBS_MEDIA_STATE_PLAYING);
 	cancel_resume(mps);
 	mps->all_failed = false;

@@ -89,6 +89,17 @@ enum pl_row_kind pl_classify_row(const char *path, bool saved_folder, const stru
 	return is_directory(path, context) ? PL_ROW_FOLDER : PL_ROW_FILE;
 }
 
+bool pl_location_audio_only(const char *location)
+{
+	static const char *const audio[] = {"mp3", "m4a", "aac", "ogg", "opus", "wav", "flac", "wma", "aif", "aiff"};
+	char *ext = pl_url_path_extension(location);
+	bool found = false;
+	for (size_t i = 0; ext && i < sizeof(audio) / sizeof(audio[0]) && !found; i++)
+		found = astrcmpi(ext, audio[i]) == 0;
+	bfree(ext);
+	return found;
+}
+
 enum pl_entry_kind pl_location_kind(const char *location)
 {
 	/* a local path keeps "?" and "#" (pl_url_path_extension), which file names may contain */

@@ -36,6 +36,8 @@ tested by hand in a live OBS yet (TESTING.md, "Fourth pass").
   Until now it was skipped until the settings changed or OBS was restarted, so a short network outage took web
   addresses and files on a share out of the list for good. With Loop on, a list in which everything took too long
   starts again by itself too. A file on this computer that OBS cannot play stays skipped, as before.
+- When an audio file follows a video, the video's last picture goes as soon as the sound starts (R-UP-93). It stood
+  for a second longer. From video to video the cut is seamless, as before.
 
 ## [1.7.0] - 2026-12-02
 

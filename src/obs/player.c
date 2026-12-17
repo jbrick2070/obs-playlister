@@ -209,6 +209,8 @@ static void execute_load(struct pl_player *player, const struct pl_command *comm
 		/* a newer request came during the wait: it would replace this load before it showed anything */
 		if (pl_load_tracker_superseded(&player->tracker, command->request))
 			return;
+	} else {
+		os_atomic_set_bool(&player->frame_release, true);
 	}
 
 	/* Unloading first also makes every load a path change, so the child restarts even when the path is the one
