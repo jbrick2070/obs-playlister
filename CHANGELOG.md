@@ -31,6 +31,11 @@ tested by hand in a live OBS yet (TESTING.md, "Fourth pass").
   for as long.
 - HDR videos keep their HDR range (R-UP-91). The source did not tell OBS that its picture was HDR, so OBS cut it down to
   SDR first, even with an HDR canvas.
+- An item that took too long to start is tried again later (R-UP-92): after 5 minutes, then 10, 20, 40 and every 60.
+  So is a web address or a file on a network drive that failed at once, as they do while the network is down.
+  Until now it was skipped until the settings changed or OBS was restarted, so a short network outage took web
+  addresses and files on a share out of the list for good. With Loop on, a list in which everything took too long
+  starts again by itself too. A file on this computer that OBS cannot play stays skipped, as before.
 
 ## [1.7.0] - 2026-12-02
 

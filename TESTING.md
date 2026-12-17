@@ -502,6 +502,7 @@ REQUIREMENTS R-UP-86 onward. Every item needs a live OBS and none has been run b
 | F.4 | A folder row with three files, then a file row. Play the file row (**Play item**, **Play now**), then press Previous three times | The folder's last file, its second, its first | Pending |
 | F.5 | A file row on a mapped network drive whose disk has gone to sleep (a NAS), started with **Play item**, **Play now** | It plays once the disk is up, within 15 s; Status does not say "took too long to start" | Pending |
 | F.6 | An HDR video (HDR10 or HLG) in a Playlister and in a Media Source, side by side, both scaled down in the scene. First on an SDR canvas, then with **Settings**, **Advanced**, **Color Space** on Rec. 2100 (PQ) and **Color Format** on P010 | Both look the same, on either canvas. A cut from the HDR item to an SDR one shows no flash | Pending |
+| F.7 | A list with Loop on and two file rows on a network share. Take the share away (switch the NAS off or pull its cable) until Status says that both took too long to start or could not be played, then bring it back and wait 5 minutes without touching OBS | The list plays again by itself | Pending |
 
 ## Known residual risks
 

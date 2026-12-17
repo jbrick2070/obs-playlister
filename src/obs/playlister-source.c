@@ -360,14 +360,13 @@ static char *failure_key(const struct media_file_data *item)
 	return key.array;
 }
 
-/* The item's failure mark, or NULL when it has not failed */
-static const struct failure_mark *find_failure(const struct media_playlist_source *mps,
-					       const struct media_file_data *item)
+/* The item's mark, also one whose wait is over (R-UP-92), or NULL */
+static struct failure_mark *find_mark(const struct media_playlist_source *mps, const struct media_file_data *item)
 {
 	if (!mps->failed.num || !item)
 		return NULL;
 	char *key = failure_key(item);
-	const struct failure_mark *found = NULL;
+	struct failure_mark *found = NULL;
 	for (size_t i = 0; i < mps->failed.num && !found; i++) {
 		if (strcmp(mps->failed.array[i].key, key) == 0)
 			found = &mps->failed.array[i];
@@ -376,18 +375,43 @@ static const struct failure_mark *find_failure(const struct media_playlist_sourc
 	return found;
 }
 
+/* The item's failure mark, or NULL when it has not failed or may be tried again */
+static const struct failure_mark *find_failure(const struct media_playlist_source *mps,
+					       const struct media_file_data *item)
+{
+	const struct failure_mark *mark = find_mark(mps, item);
+	return mark && (mark->for_good || mark->retry.waiting) ? mark : NULL;
+}
+
 static bool item_failed(const struct media_playlist_source *mps, const struct media_file_data *item)
 {
 	return find_failure(mps, item) != NULL;
 }
 
-/* ended: it ended before it played; otherwise its startup window ran out (R-UX-4) */
+/* ended: it ended before it played; otherwise its startup window ran out (R-UX-4). What may start later is left out for
+ * a while only, longer each time (R-UP-92). */
 static void mark_failed(struct media_playlist_source *mps, const struct media_file_data *item, bool ended)
 {
-	if (item_failed(mps, item))
+	struct failure_mark *mark = find_mark(mps, item);
+	if (!mark) {
+		mark = da_push_back_new(mps->failed);
+		mark->key = failure_key(item);
+	}
+	mark->ended = ended;
+	mark->for_good =
+		!pl_retry_worth_it(ended, pl_startup_is_slow(item->path, item->is_url, pl_path_on_network_drive));
+	if (!mark->for_good)
+		pl_retry_put_off(&mark->retry, (int64_t)(os_gettime_ns() / 1000000));
+}
+
+/* The item played: what it did before no longer counts (R-UP-92) */
+static void unmark(struct media_playlist_source *mps, const struct media_file_data *item)
+{
+	struct failure_mark *mark = find_mark(mps, item);
+	if (!mark)
 		return;
-	struct failure_mark mark = {.key = failure_key(item), .ended = ended};
-	da_push_back(mps->failed, &mark);
+	bfree(mark->key);
+	da_erase_item(mps->failed, mark);
 }
 
 static void clear_failures(struct media_playlist_source *mps)
@@ -1680,7 +1704,10 @@ static void mps_stop(void *data)
 	/* a user stop: a folder row that settles later does not start by itself (R-KEY-2), nor does a list change after
 	 * everything failed (R-BEH-5), nor an edit of the current row (core/standstill.h) */
 	cancel_resume(mps);
-	mps->all_failed = false;
+	/* the stop of a hide that asks for Next is no user stop: entries that may start later are still tried again once
+	 * the source is back (R-UP-92) */
+	if (!os_atomic_load_bool(&mps->next_from_hide))
+		mps->all_failed = false;
 	mps->stopped_by_request = true;
 	mps->play_on_show = false;
 	pthread_mutex_unlock(&mps->mutex);
@@ -1930,9 +1957,9 @@ static void mps_deactivate(void *data)
 		obs_source_media_play_pause(mps->source, true);
 	} else if (mps->visibility_behavior == VISIBILITY_BEHAVIOR_STOP_PLAY_NEXT) {
 		pl_player_withdraw(&mps->player);
-		obs_source_media_stop(mps->source);
-		/* media actions run in order at this source's next tick, so this Next is the first one after the mark */
+		/* media actions run in order at this source's next tick, so these are the first Stop and Next after the mark */
 		os_atomic_set_bool(&mps->next_from_hide, true);
+		obs_source_media_stop(mps->source);
 		obs_source_media_next(mps->source);
 	}
 }
@@ -3242,7 +3269,7 @@ static void skip_failed_load(struct media_playlist_source *mps, long epoch, bool
 	bool stopped = false;
 	if (!moved && nothing_playable(mps)) {
 		obs_log(LOG_WARNING,
-			"nothing in the list could be played; stopped until the list changes or Play is pressed");
+			"nothing in the list could be played; stopped until the list changes, Play is pressed or, with Loop, an item that may start later is due again");
 		clear_media_source(mps);
 		mps->all_failed = true;
 		stopped = true;
@@ -3257,6 +3284,41 @@ static void skip_failed_load(struct media_playlist_source *mps, long epoch, bool
 		signal_media_next(mps);
 	else if (!stopped)
 		obs_source_media_ended(mps->source);
+}
+
+/* Whether the source plays what it has now: it is on air, or plays on while it is not */
+static bool plays_now(const struct media_playlist_source *mps)
+{
+	return obs_source_active(mps->source) ||
+	       (mps->visibility_behavior == VISIBILITY_BEHAVIOR_ALWAYS_PLAY && !mps->close_when_inactive);
+}
+
+#define RETRY_CHECK_MS 1000
+
+/* R-UP-92: entries that did not start but may later get their turn again once their wait is over. When everything had
+ * failed, playback starts again with them by itself, but only where it would have gone on by itself: with Loop, and
+ * while the source plays (a stop by the user clears all_failed, so it is no such case). Until then their waits last. */
+static void tend_retries(struct media_playlist_source *mps)
+{
+	int64_t now_ms = (int64_t)(os_gettime_ns() / 1000000);
+	if (now_ms - mps->last_retry_check_ms < RETRY_CHECK_MS)
+		return;
+	const bool playing_now = plays_now(mps);
+	/* the graphics thread does not wait for the list lock for this; the next tick asks again */
+	if (pthread_mutex_trylock(&mps->mutex) != 0)
+		return;
+	mps->last_retry_check_ms = now_ms;
+	const bool waits_end = !mps->all_failed || (mps->loop && playing_now);
+	bool any = false;
+	for (size_t i = 0; waits_end && i < mps->failed.num; i++)
+		any |= pl_retry_end_wait(&mps->failed.array[i].retry, now_ms);
+	if (any)
+		mark_now_next_dirty(mps);
+	if (any && mps->all_failed && !nothing_playable(mps)) {
+		obs_log(LOG_INFO, "trying again the entries whose wait is over");
+		play_media_at_index(mps, skip_empty_folder_rows(mps, 0, false), false, false);
+	}
+	pthread_mutex_unlock(&mps->mutex);
 }
 
 /* Play or Restart when nothing may play because everything failed: the user asks, so the failed entries are tried
@@ -3291,19 +3353,25 @@ static void judge_startup(struct media_playlist_source *mps)
 		mps->startup.settled = true;
 		return;
 	}
-	bool active = obs_source_active(mps->source) ||
-		      (mps->visibility_behavior == VISIBILITY_BEHAVIOR_ALWAYS_PLAY && !mps->close_when_inactive);
 	struct pl_startup_evidence evidence = {
 		.media_time = obs_source_media_get_time(mps->current_media_source),
 		.audio = os_atomic_load_long(&mps->player.audio_epoch) == mps->startup.epoch,
 		.ended = pl_player_load_ended(&mps->player, mps->startup.epoch),
-		.may_advance = media_state(mps) == OBS_MEDIA_STATE_PLAYING && active,
+		.may_advance = media_state(mps) == OBS_MEDIA_STATE_PLAYING && plays_now(mps),
 	};
 	enum pl_startup_verdict verdict = pl_startup_evaluate(&mps->startup, &evidence, now_ms);
 	if (verdict == PL_STARTUP_FAILED) {
 		/* a still fails only by its window, whether or not it ended */
 		skip_failed_load(mps, mps->startup.epoch, evidence.ended && !mps->startup.still);
-	} else if (verdict == PL_STARTUP_SUCCEEDED && mps->startup.still) {
+		return;
+	}
+	if (verdict != PL_STARTUP_SUCCEEDED)
+		return;
+	pthread_mutex_lock(&mps->mutex);
+	if (pl_player_load_eligible(&mps->player, mps->startup.epoch))
+		unmark(mps, mps->actual_media);
+	pthread_mutex_unlock(&mps->mutex);
+	if (mps->startup.still) {
 		/* R-DIR-9: the still is on screen; it is held for the still duration */
 		os_atomic_set_long(&mps->hold_epoch, mps->startup.epoch);
 		mps->hold_last_ms = now_ms;
@@ -3408,6 +3476,7 @@ static void mps_video_tick(void *data, float seconds)
 	}
 
 	judge_startup(mps);
+	tend_retries(mps);
 	tend_still_hold(mps);
 	let_go_of_hidden_frame(mps);
 

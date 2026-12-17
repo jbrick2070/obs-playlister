@@ -94,6 +94,8 @@ obs_playlister_add_test(
   "${_core}/filter.c"
   "${_core}/url.c"
 )
+# When an item that took too long to start may be loaded again (R-UP-92)
+obs_playlister_add_test(test-retry test-retry.c "${_core}/retry.c")
 # The frame hold that keeps the replaced item's last picture until the next item's first frame (R-BEH-8)
 obs_playlister_add_test(test-frame-hold test-frame-hold.c "${_core}/frame-hold.c")
 # The size a source reports while it is not playing (R-BEH-7)

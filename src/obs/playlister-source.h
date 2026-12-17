@@ -32,6 +32,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include "help-button.h"
 #include "core/audio-queue.h"
 #include "core/frame-hold.h"
+#include "core/retry.h"
 #include "core/standstill.h"
 #include "core/startup.h"
 #include "providers/provider.h"
@@ -72,8 +73,10 @@ struct kind_recheck {
 
 /* R-BEH-5: an entry that failed to play, and why, for its status line (R-UX-4) */
 struct failure_mark {
-	char *key;  /* failure_key */
-	bool ended; /* it ended before it played; otherwise its startup window ran out */
+	char *key;             /* failure_key */
+	bool ended;            /* it ended before it played; otherwise its startup window ran out */
+	bool for_good;         /* left out until the list changes or Play is pressed */
+	struct pl_retry retry; /* otherwise the entry is left out only while this waits (R-UP-92) */
 };
 
 /* R-KEY-2: where playback resumes once a folder row that was not listed yet settles */
@@ -174,6 +177,7 @@ struct media_playlist_source {
 	struct pl_startup startup;          /* the startup of the load that applied last; video_tick only */
 	DARRAY(struct failure_mark) failed; /* entries that failed to play, under the list lock */
 	bool all_failed;                    /* nothing may play: auto-advance stopped until something changes */
+	int64_t last_retry_check_ms;        /* video_tick only */
 
 	/* R-DIR-9: the still being held, set by video_tick and read by the media callbacks */
 	volatile bool hold_active;

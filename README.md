@@ -114,12 +114,12 @@ an .m3u, .m3u8 or .pls list, or **web address**) and how it is doing.
 | `waiting for 2 files to finish writing` | They join once written. |
 | `3 changes waiting` | **Freeze the list during playback** is on (see [Options](#options)). |
 | `1 file could not be played (clip-07.mp4)` | Names the first three such files; they are skipped. |
-| `could not be played (missing, moved, or not a format OBS can play)` | It ended before anything played. Skipped; the next item plays. |
-| `took too long to start (slow drive or address)` | Nothing played within 5 seconds (15 seconds for an address, a `\\server\share` path or a mapped network drive; on Linux and macOS a mounted share counts as local). Skipped. |
+| `could not be played (missing, moved, or not a format OBS can play)` | It ended before anything played. Skipped; the next item plays. A web address or a file on a network drive is tried again later, as below. |
+| `took too long to start (slow drive or address)` | Nothing played within 5 seconds (15 seconds for an address, a `\\server\share` path or a mapped network drive; on Linux and macOS a mounted share counts as local). Skipped, and tried again after 5 minutes; if it still does not start, after 10, 20, 40 and then every 60 minutes. |
 | an error, such as `folder not found, or not a folder; checking again every 10 s` | It says what happens next. |
 | `using the list read at <date and time>` | The list cannot be read now; the last good one keeps playing. |
 | `37 items to play` (after the rows) | With more than one row and 2 or more items: what the list plays as it stands (a `5 of 40 files` folder counts 5; failed items do not count). Left out while a folder or playlist row is still being read, cannot be read, or plays the last list it could read, and after you change the rows until you press **Refresh**. |
-| a last line that nothing can play | Playback stops. Fix the rows marked above it, or select the source and press Play in the source toolbar under the preview. |
+| a last line that nothing can play | Playback stops. Fix the rows marked above it, or select the source and press Play in the source toolbar under the preview. With **Loop playlist** on, items that took too long to start, web addresses and files on a network drive are tried again by themselves. |
 | `Waiting: plays when its scene is in Program.` | The list is fine; the source is simply not on air. |
 | `new; press Refresh for its status` | A row you just added. |
 
