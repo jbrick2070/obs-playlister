@@ -21,6 +21,9 @@ tested by hand in a live OBS yet (TESTING.md, "Fourth pass").
   that is playing still starts again at once, as the note under Speed says.
 - A web address that was stopped, or the last one of a list with Loop off, was back on air within 10 seconds
   (R-UP-87): OBS opens such an address again by itself. Now it stays stopped until you press Play.
+- With **When not in Program** on "Stop; play the next item when it returns" and Loop off, coming back after the last
+  item played the wrong clip (R-UP-88): the last one again if it had been cut off, item 2 if the list had ended, and
+  the source said stopped meanwhile. Now the list starts again from item 1 when the source returns.
 
 ## [1.7.0] - 2026-12-02
 

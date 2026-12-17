@@ -1762,12 +1762,42 @@ static bool playlist_next_locked(struct media_playlist_source *mps)
 	return true;
 }
 
+/* R-UP-88: the Next of a hide under "stop; play the next item when it returns", with the list lock held: it loads
+ * what plays when the source is shown again. With nothing next (the last item without loop, or a list that had ended)
+ * the child would keep its last clip and start it again by itself when it is shown (restart_on_activate,
+ * obs-ffmpeg-source.c), under a source that says stopped. The list is over then, and coming back starts it again, as
+ * it does under "stop; start again when it returns": the item Play would start is loaded. */
+static void load_for_return_locked(struct media_playlist_source *mps)
+{
+	const bool was_ended = media_state(mps) == OBS_MEDIA_STATE_ENDED;
+	if (!was_ended && playlist_next_locked(mps))
+		return;
+	/* no item, or none that may play (R-BEH-5): what is stopped or cleared stays so */
+	if (nothing_playable(mps))
+		return;
+	if (!was_ended)
+		end_reached_locked(mps);
+	const long loads_before = loads_requested(mps);
+	if (point_at_playable_item(mps)) {
+		update_media_source(mps, true);
+		remember_item(mps, mps->actual_media);
+	} else {
+		/* the first row has nothing to play any more: the first one that has */
+		play_media_at_index(mps, 0, false, false);
+	}
+	start_after_end_locked(mps, true, loads_before);
+}
+
 static void mps_playlist_next(void *data)
 {
 	struct media_playlist_source *mps = data;
+	const bool from_hide = os_atomic_exchange_bool(&mps->next_from_hide, false);
 
 	pthread_mutex_lock(&mps->mutex);
-	playlist_next_locked(mps);
+	if (from_hide)
+		load_for_return_locked(mps);
+	else
+		playlist_next_locked(mps);
 	pthread_mutex_unlock(&mps->mutex);
 }
 
@@ -1898,6 +1928,8 @@ static void mps_deactivate(void *data)
 	} else if (mps->visibility_behavior == VISIBILITY_BEHAVIOR_STOP_PLAY_NEXT) {
 		pl_player_withdraw(&mps->player);
 		obs_source_media_stop(mps->source);
+		/* media actions run in order at this source's next tick, so this Next is the first one after the mark */
+		os_atomic_set_bool(&mps->next_from_hide, true);
 		obs_source_media_next(mps->source);
 	}
 }

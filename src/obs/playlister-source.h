@@ -108,8 +108,9 @@ struct media_playlist_source {
 	obs_source_t *current_media_source;
 
 	struct pl_player player;
-	volatile bool save_dirty; /* set after an index change; video_tick saves at most once a second */
-	uint64_t last_save_ns;    /* video_tick only */
+	volatile bool next_from_hide; /* the next Next is the one a hide asked for (R-UP-88) */
+	volatile bool save_dirty;     /* set after an index change; video_tick saves at most once a second */
+	uint64_t last_save_ns;        /* video_tick only */
 	/* R-UX-11: what plays, what comes next or the worst row status may have changed; video_tick tells the listeners
 	 * when it did. now_next_told is what they were last told (video_tick only). */
 	volatile bool now_next_dirty;
