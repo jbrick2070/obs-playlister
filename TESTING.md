@@ -489,6 +489,14 @@ stand-in opener first on its PATH: `mkdir -p /tmp/pl-fake && printf '#!/bin/sh\n
 | H.5 | OBS in Japanese and in Italian; open Properties; repeat H.3 in one of them | the button reads "ヘルプ" and "Aiuto", as OBS's own Help menu in that language; the warning row is in that language and still ends with the address as a link | Pending |
 | H.6 | macOS and Linux: press Help three times, then (Linux) `ps -o pid,stat,cmd --ppid $(pidof obs)` or (macOS) `ps -axo ppid,pid,stat,command \| awk -v p=$(pgrep -x OBS) '$1==p'` a few seconds later; quit OBS with the browser still open | no process is listed in state `Z` (a zombie), and no `sh`, `open` or `xdg-open` stays listed as OBS's child; the browser stays open after OBS quits; the log's last lines report no memory leaks | Pending |
 
+## Fourth pass (after 1.7.0)
+
+REQUIREMENTS R-UP-86 onward. Every item needs a live OBS and none has been run by hand.
+
+| # | Check | Expected | Result |
+|---|-------|----------|--------|
+| F.1 | Two scenes, both with the same Playlister (add it to the second with Add > Add Existing), a clip with sound playing. In the Audio Mixer mute the Playlister. Set the scene transition to Fade, 3000 ms, and switch between the two scenes; watch the mixer's output meters and a recording made meanwhile | Silence during the fade, as before and after it. Unmuted, with the source on track 1 only (Advanced Audio Properties): the recording has its sound on track 1 and none on track 2, also during the fade | Pending |
+
 ## Known residual risks
 
 - Startup is judged by media time or audio only (R-BEH-5, step 6 spike). A live stream that delivers video but whose

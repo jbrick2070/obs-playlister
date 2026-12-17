@@ -4,6 +4,18 @@ All notable changes to Playlister are listed here, newest first. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 version numbers are the ones in `buildspec.json`.
 
+## [Unreleased]
+
+Fixes found by reading the code and by running the plugin on a windowless OBS 33.0 (2026-12-17). None of it has been
+tested by hand in a live OBS yet (TESTING.md, "Fourth pass").
+
+### Fixed
+
+- A muted Playlister could still be heard (R-UP-86). While OBS met the source twice in what it was showing (a fade
+  between two scenes that both hold it, two copies in one scene, a nested scene, a Show transition, a second canvas),
+  its sound went out at full level on every track, past the fader, the mute and the track choice. The inner player is
+  now on no track of its own, so the only way to the mix is through Playlister.
+
 ## [1.7.0] - 2026-12-02
 
 Fadester 1.7.0: easier to start, easier to understand. Setup, the apps and the help now walk you from install to your

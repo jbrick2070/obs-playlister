@@ -2982,6 +2982,11 @@ static void *mps_create(obs_data_t *settings, obs_source_t *source)
 	mps->current_media_source =
 		obs_source_create_private("ffmpeg_source", "current_media_source", media_source_data);
 	obs_data_release(media_source_data);
+	/* R-UP-86: the child is on no track of its own. Its sound reaches the mix only through this source, which the
+	 * capture callback feeds and which has the fader, the mute and the tracks. OBS mixes a source that it meets twice
+	 * in the active tree (a fade between two scenes that hold this one, two copies in a scene, a second canvas) straight
+	 * into the output, the child included (obs-audio.c, push_audio_tree2). The callback gets the sound all the same. */
+	obs_source_set_audio_mixers(mps->current_media_source, 0);
 	obs_source_add_active_child(mps->source, mps->current_media_source);
 	obs_source_add_audio_capture_callback(mps->current_media_source, mps_audio_callback, mps);
 
