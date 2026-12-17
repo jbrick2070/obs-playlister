@@ -26,6 +26,9 @@ tested by hand in a live OBS yet (TESTING.md, "Fourth pass").
   the source said stopped meanwhile. Now the list starts again from item 1 when the source returns.
 - Previous from a file row into a folder or playlist row played that row's first item, skipping all the others
   (R-UP-89). It now plays the row's last item, as Previous between two folder rows did already.
+- A file on a mapped network drive gets 15 seconds to start, as a file on a `\\server\share` path does, so a share that
+  has to wake up first is not skipped after 5 (R-UP-90). A pause pressed while such a file is still starting is kept
+  for as long.
 
 ## [1.7.0] - 2026-12-02
 

@@ -53,7 +53,7 @@ struct pl_player {
 	char *url;                         /* the last load's URL, also while it is taken out; NULL for a file */
 	bool paused;                       /* a pause was asked for and no play, load, stop or clear since */
 	bool starting;                     /* the loaded media has not shown progress yet (R-UP-79) */
-	bool starting_url;                 /* that media is a URL: the longer startup window */
+	bool starting_slow;                /* that media gets the long startup window (R-UP-90) */
 	uint64_t loaded_ns;                /* when it was loaded */
 	bool pause_held;                   /* a pause waits for that media to start */
 };

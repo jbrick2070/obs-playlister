@@ -27,7 +27,13 @@ with this program. If not, see <https://www.gnu.org/licenses/>
  * come back at the start of a later load. */
 
 #define PL_STARTUP_WINDOW_MS 5000       /* local files */
-#define PL_STARTUP_WINDOW_LONG_MS 15000 /* URLs and UNC paths */
+#define PL_STARTUP_WINDOW_LONG_MS 15000 /* what pl_startup_is_slow names */
+
+typedef bool (*pl_on_network_drive_fn)(const char *path);
+
+/* Whether an item gets the long window: a URL, a \\server\share path, or a path on_network_drive says a drive letter
+ * maps to a share (R-UP-90) */
+bool pl_startup_is_slow(const char *path, bool is_url, pl_on_network_drive_fn on_network_drive);
 
 enum pl_startup_verdict {
 	PL_STARTUP_WAITING,   /* no progress yet, the window still open */

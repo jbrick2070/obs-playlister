@@ -18,7 +18,14 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 
 #include "startup.h"
 
+#include "row-kind.h"
+
 #include <string.h>
+
+bool pl_startup_is_slow(const char *path, bool is_url, pl_on_network_drive_fn on_network_drive)
+{
+	return is_url || (path && (pl_path_is_unc(path) || on_network_drive(path)));
+}
 
 void pl_startup_begin(struct pl_startup *startup, long epoch, bool long_window, bool still, int64_t now_ms)
 {

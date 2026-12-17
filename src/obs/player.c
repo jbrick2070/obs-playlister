@@ -23,7 +23,9 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include <util/bmem.h>
 #include <util/platform.h>
 
+#include "core/startup.h"
 #include "core/url.h"
+#include "providers/provider.h"
 
 /* Media Source (ffmpeg_source) settings */
 #define S_FFMPEG_LOCAL_FILE "local_file"
@@ -235,13 +237,10 @@ static void execute_load(struct pl_player *player, const struct pl_command *comm
 	/* the new media's evidence counts from here: the old media was destroyed by the unload (R-BEH-5) */
 	os_atomic_set_long(&player->applied_epoch, epoch);
 	player->starting = true;
-	player->starting_url = command->is_url;
+	player->starting_slow = pl_startup_is_slow(command->path, command->is_url, pl_path_on_network_drive);
 	player->loaded_ns = os_gettime_ns();
 	pl_player_log_location(LOG_INFO, "playing", command->path);
 }
-
-#define STARTUP_WINDOW_LOCAL_MS 5000 /* R-BEH-5 */
-#define STARTUP_WINDOW_URL_MS 15000
 
 /* R-UP-79: OBS's media playback clears its pause flag once its thread has opened the file (mp_media_reset,
  * shared/media-playback/media.c), so a pause that reaches the child before then is lost while the child reports
@@ -252,7 +251,7 @@ static bool wait_until_started(struct pl_player *player)
 {
 	if (!player->starting)
 		return true;
-	uint64_t window_ms = player->starting_url ? STARTUP_WINDOW_URL_MS : STARTUP_WINDOW_LOCAL_MS;
+	uint64_t window_ms = player->starting_slow ? PL_STARTUP_WINDOW_LONG_MS : PL_STARTUP_WINDOW_MS;
 	uint64_t limit_ns = player->loaded_ns + window_ms * 1000000ULL;
 	/* the window ran out while nothing waited on it: the media has had its time */
 	if (os_gettime_ns() >= limit_ns) {

@@ -3259,7 +3259,7 @@ static void judge_startup(struct media_playlist_source *mps)
 	if (applied && applied != mps->startup.epoch) {
 		pthread_mutex_lock(&mps->mutex);
 		const struct media_file_data *loaded = mps->actual_media;
-		bool long_window = loaded && (loaded->is_url || pl_path_is_unc(loaded->path));
+		bool long_window = loaded && pl_startup_is_slow(loaded->path, loaded->is_url, pl_path_on_network_drive);
 		bool still = item_is_still(loaded);
 		pthread_mutex_unlock(&mps->mutex);
 		pl_startup_begin(&mps->startup, applied, long_window, still, now_ms);

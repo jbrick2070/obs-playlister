@@ -97,6 +97,24 @@ static void test_window(void)
 	assert(at(&startup, 14000, 0, false, false, true) == PL_STARTUP_FAILED);
 }
 
+static bool drive_z_is_mapped(const char *path)
+{
+	return path[0] == 'Z' && path[1] == ':';
+}
+
+/* R-UP-90: a mapped drive is as slow as the share behind it */
+static void test_slow_places(void)
+{
+	assert(pl_startup_is_slow("https://example.com/a.mp4", true, drive_z_is_mapped));
+	assert(pl_startup_is_slow("\\\\server\\share\\a.mp4", false, drive_z_is_mapped));
+	assert(pl_startup_is_slow("//server/share/a.mp4", false, drive_z_is_mapped));
+	assert(pl_startup_is_slow("Z:/clips/a.mp4", false, drive_z_is_mapped));
+	assert(!pl_startup_is_slow("C:/clips/a.mp4", false, drive_z_is_mapped));
+	assert(!pl_startup_is_slow("/clips/a.mp4", false, drive_z_is_mapped));
+	assert(!pl_startup_is_slow("", false, drive_z_is_mapped));
+	assert(!pl_startup_is_slow(NULL, false, drive_z_is_mapped));
+}
+
 static void test_nothing_watched(void)
 {
 	struct pl_startup startup;
@@ -113,6 +131,7 @@ int main(void)
 	test_progress();
 	test_end_before_progress();
 	test_window();
+	test_slow_places();
 	test_nothing_watched();
 	assert(bnum_allocs() == allocations);
 	printf("startup tests: passed\n");

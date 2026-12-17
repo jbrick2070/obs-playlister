@@ -500,6 +500,7 @@ REQUIREMENTS R-UP-86 onward. Every item needs a live OBS and none has been run b
 | F.2b | A Playlister with one web address (a video or a radio stream) and **Loop playlist** off, in Program. Press Stop in the source toolbar under the preview, and wait 20 seconds. Press Play, pause it, set **When not in Program** to "Keep playing", switch to another scene and back, and press Play | After Stop it stays silent. Paused, it stays silent, also after coming back. Play starts it each time | Pending |
 | F.3 | Two clips, **Loop playlist** off, **When not in Program** on "Stop; play the next item when it returns". Let both play to the end, switch to another scene and back. Then, while clip 2 plays, switch to another scene and back. Then the same while clip 1 plays | After the end: clip 1 plays on return. Left during clip 2: clip 1 plays on return. Left during clip 1: clip 2 plays on return. Nothing is heard while the source is away | Pending |
 | F.4 | A folder row with three files, then a file row. Play the file row (**Play item**, **Play now**), then press Previous three times | The folder's last file, its second, its first | Pending |
+| F.5 | A file row on a mapped network drive whose disk has gone to sleep (a NAS), started with **Play item**, **Play now** | It plays once the disk is up, within 15 s; Status does not say "took too long to start" | Pending |
 
 ## Known residual risks
 
