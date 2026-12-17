@@ -104,6 +104,7 @@ static void mps_deactivate(void *data);
 static void *mps_create(obs_data_t *settings, obs_source_t *source);
 static void mps_destroy(void *data);
 static void mps_video_render(void *data, gs_effect_t *effect);
+static enum gs_color_space mps_get_color_space(void *data, size_t count, const enum gs_color_space *preferred_spaces);
 static void mps_video_tick(void *data, float seconds);
 static void mps_enum_sources(void *data, obs_source_enum_proc_t cb, void *param);
 static uint32_t mps_width(void *data);
@@ -148,6 +149,7 @@ struct obs_source_info media_playlist_source_info = {
 	.media_get_duration = mps_get_duration,
 	.media_get_time = mps_get_time,
 	.media_set_time = mps_set_time,
+	.video_get_color_space = mps_get_color_space,
 };
 
 #define S_PLAYLIST "playlist"
@@ -3176,6 +3178,24 @@ static void mps_video_render(void *data, gs_effect_t *effect)
 	}
 
 	UNUSED_PARAMETER(effect);
+}
+
+/* R-UP-91: without an answer OBS takes the source for SDR and cuts an HDR item down to it before any filter or the
+ * canvas sees it. The child knows its item's space; a held frame keeps the one it was captured in. Graphics thread,
+ * like video_render. */
+static enum gs_color_space mps_get_color_space(void *data, size_t count, const enum gs_color_space *preferred_spaces)
+{
+	struct media_playlist_source *mps = data;
+	if (!mps->frame_hold.holding || !mps->held_frame)
+		return obs_source_get_color_space(mps->current_media_source, count, preferred_spaces);
+	/* as libobs answers for an async source: its own space, or the last of the caller's when it is none of them */
+	enum gs_color_space space = mps->held_space;
+	for (size_t i = 0; i < count; i++) {
+		space = preferred_spaces[i];
+		if (space == mps->held_space)
+			break;
+	}
+	return space;
 }
 
 /* A still ends at once by nature (R-DIR-9) */

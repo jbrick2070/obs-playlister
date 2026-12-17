@@ -29,6 +29,8 @@ tested by hand in a live OBS yet (TESTING.md, "Fourth pass").
 - A file on a mapped network drive gets 15 seconds to start, as a file on a `\\server\share` path does, so a share that
   has to wake up first is not skipped after 5 (R-UP-90). A pause pressed while such a file is still starting is kept
   for as long.
+- HDR videos keep their HDR range (R-UP-91). The source did not tell OBS that its picture was HDR, so OBS cut it down to
+  SDR first, even with an HDR canvas.
 
 ## [1.7.0] - 2026-12-02
 
