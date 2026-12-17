@@ -1866,7 +1866,8 @@ static void mps_playlist_prev(void *data)
 		if (prev >= mps->files.num)
 			goto end;
 		mps->current_media_index = prev;
-		play_media_at_index(mps, prev, is_first_folder_item, true);
+		/* a folder row is entered from its end, whichever row Previous leaves (R-UP-89) */
+		play_media_at_index(mps, prev, true, true);
 	}
 
 end:

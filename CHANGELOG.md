@@ -24,6 +24,8 @@ tested by hand in a live OBS yet (TESTING.md, "Fourth pass").
 - With **When not in Program** on "Stop; play the next item when it returns" and Loop off, coming back after the last
   item played the wrong clip (R-UP-88): the last one again if it had been cut off, item 2 if the list had ended, and
   the source said stopped meanwhile. Now the list starts again from item 1 when the source returns.
+- Previous from a file row into a folder or playlist row played that row's first item, skipping all the others
+  (R-UP-89). It now plays the row's last item, as Previous between two folder rows did already.
 
 ## [1.7.0] - 2026-12-02
 
