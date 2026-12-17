@@ -121,6 +121,41 @@ static void unload_child(struct pl_player *player)
 	obs_data_release(data);
 }
 
+static void write_child_media(obs_data_t *data, const char *path, bool is_url)
+{
+	obs_data_set_bool(data, S_FFMPEG_IS_LOCAL_FILE, !is_url);
+	obs_data_set_string(data, is_url ? S_FFMPEG_INPUT : S_FFMPEG_LOCAL_FILE, path);
+}
+
+/* R-UP-87: OBS plays a URL that ended or was stopped again by itself after 10 s (obs-ffmpeg-source.c,
+ * ffmpeg_source_tick and ffmpeg_source_reconnect), and starts one again when the source is shown. So a URL that is not
+ * to play leaves the child. Play after a stop or an end is a new load anyway; after a pause, play_after_pause opens it
+ * again. The child keeps its last picture, but may report ENDED: losing its media can look like its end to it. */
+static void take_out_url(struct pl_player *player)
+{
+	if (!player->loaded || !player->url)
+		return;
+	os_atomic_set_bool(&player->url_out, true);
+	unload_child(player);
+	player->loaded = false;
+}
+
+/* Writes the source's settings to a child with a URL, which opens it again. It is taken out first, as before every
+ * load: when the child loses running media and opens the next in one update, it can close the new one at its next tick
+ * and open it again only after 10 s (obs-ffmpeg-source.c, destroy_media). */
+static void reopen_url(struct pl_player *player)
+{
+	take_out_url(player);
+	obs_data_t *data = obs_data_create();
+	write_child_media(data, player->url, true);
+	write_child_settings(data, &player->settings);
+	update_child(player, data);
+	obs_data_release(data);
+	player->applied = player->settings;
+	player->loaded = true;
+	os_atomic_set_bool(&player->url_out, false);
+}
+
 #define CAPTURE_WAIT_MS 100 /* R-BEH-8: about six frames at 60 fps */
 
 /* R-BEH-8: before a load that replaces the item on screen, video_render keeps the child's picture, so the source can
@@ -183,8 +218,7 @@ static void execute_load(struct pl_player *player, const struct pl_command *comm
 	long epoch = pl_load_tracker_begin_load(&player->tracker, command->request);
 
 	obs_data_t *data = obs_data_create();
-	obs_data_set_bool(data, S_FFMPEG_IS_LOCAL_FILE, !command->is_url);
-	obs_data_set_string(data, command->is_url ? S_FFMPEG_INPUT : S_FFMPEG_LOCAL_FILE, command->path);
+	write_child_media(data, command->path, command->is_url);
 	write_child_settings(data, &player->settings);
 	/* On every load (upstream never wrote it, R-UP-21): the child keeps its last frame at its end. A still stays on
 	 * screen while the source holds it (R-DIR-9); a media file's last frame stays only while the next item loads
@@ -192,6 +226,12 @@ static void execute_load(struct pl_player *player, const struct pl_command *comm
 	obs_data_set_bool(data, S_FFMPEG_CLEAR_ON_MEDIA_END, false);
 	update_child(player, data);
 	obs_data_release(data);
+	/* every setting was written with the path, so no change waits any longer (R-UP-87) */
+	player->applied = player->settings;
+	player->loaded = true;
+	bfree(player->url);
+	player->url = command->is_url ? bstrdup(command->path) : NULL;
+	os_atomic_set_bool(&player->url_out, false);
 	/* the new media's evidence counts from here: the old media was destroyed by the unload (R-BEH-5) */
 	os_atomic_set_long(&player->applied_epoch, epoch);
 	player->starting = true;
@@ -262,53 +302,125 @@ static void send_held_pause(struct pl_player *player)
 	obs_source_media_play_pause(player->child, true);
 }
 
+/* Writes settings to the child; a change of speed or decoder, and any update of a URL, opens its media again */
+static void write_to_child(struct pl_player *player, const struct pl_child_settings *settings)
+{
+	obs_data_t *data = obs_data_create();
+	write_child_settings(data, settings);
+	update_child_ignoring_ends(player, data);
+	obs_data_release(data);
+	player->applied = *settings;
+}
+
+/* R-UP-87: the child's settings changed. A change that would open the media again and start it is written only while
+ * the child plays: on a paused, stopped or ended child it would put a clip on air that nobody started. It waits for
+ * the next load, which writes every setting, or for the Play that ends the pause (play_after_pause). */
+static void change_child_settings(struct pl_player *player, const struct pl_child_settings *wanted)
+{
+	/* Every settings change on the source sends these, but the child reopens a URL on any update and a file on
+	 * a speed or decoder change, so unchanged values are not sent on */
+	if (child_settings_equal(&player->settings, wanted))
+		return;
+	player->settings = *wanted;
+
+	enum obs_media_state state = obs_source_media_get_state(player->child);
+	struct pl_child_situation situation = {
+		.loaded = player->loaded,
+		.loaded_url = player->url != NULL,
+		.child_active = obs_source_active(player->child),
+		.running = !player->paused && (state == OBS_MEDIA_STATE_PLAYING || state == OBS_MEDIA_STATE_OPENING ||
+					       state == OBS_MEDIA_STATE_BUFFERING),
+		.paused = player->paused,
+	};
+	switch (pl_child_settings_action(&player->applied, wanted, &situation)) {
+	case PL_CHILD_SETTINGS_SEND:
+		if (player->loaded && player->url)
+			reopen_url(player);
+		else
+			write_to_child(player, wanted);
+		break;
+	case PL_CHILD_SETTINGS_SEND_KEPT: {
+		struct pl_child_settings kept = *wanted;
+		kept.speed_percent = player->applied.speed_percent;
+		kept.hw_decode = player->applied.hw_decode;
+		if (!child_settings_equal(&player->applied, &kept))
+			write_to_child(player, &kept);
+		break;
+	}
+	case PL_CHILD_SETTINGS_TAKE_OUT:
+		take_out_url(player);
+		write_to_child(player, wanted);
+		break;
+	}
+}
+
+/* Play on a paused child. A settings change that waited is written first, and a URL that it took out is opened again
+ * (R-UP-87): the child then starts the clip again from its beginning, as a change of speed or decoder does while it
+ * plays (R-UX-3). */
+static void play_after_pause(struct pl_player *player)
+{
+	const bool url_out = os_atomic_load_bool(&player->url_out);
+	if (url_out || (player->loaded && !child_settings_equal(&player->applied, &player->settings))) {
+		if (url_out)
+			reopen_url(player);
+		else
+			write_to_child(player, &player->settings);
+		/* the clip was opened again: a pause that comes at once waits for it to start, as after a load (R-UP-79) */
+		player->starting = true;
+		player->loaded_ns = os_gettime_ns();
+	}
+	obs_source_media_play_pause(player->child, false);
+}
+
 static void execute(struct pl_player *player, const struct pl_command *command)
 {
 	switch (command->type) {
 	case PL_COMMAND_LOAD:
 		player->pause_held = false;
+		player->paused = false;
 		execute_load(player, command);
 		os_atomic_inc_long(&player->loads_handled);
 		break;
 	case PL_COMMAND_PLAY_PAUSE:
 		player->pause_held = command->pause;
+		player->paused = command->pause;
 		if (!command->pause)
-			obs_source_media_play_pause(player->child, false);
+			play_after_pause(player);
 		break;
 	case PL_COMMAND_STOP:
 		/* again here: a load executed after the request was made may have made itself eligible */
 		pl_load_tracker_withdraw(&player->tracker);
 		player->starting = false;
 		player->pause_held = false;
+		player->paused = false;
 		stop_child(player);
+		take_out_url(player);
 		break;
 	case PL_COMMAND_CLEAR:
 		pl_load_tracker_withdraw(&player->tracker);
 		player->starting = false;
 		player->pause_held = false;
+		player->paused = false;
+		player->loaded = false;
+		bfree(player->url);
+		player->url = NULL;
+		os_atomic_set_bool(&player->url_out, false);
 		unload_child(player);
 		/* the unload leaves the last frame in the child, and a stop without media does not clear it; waiting for
 		 * this stop also keeps its media_stopped from ending a later stop's wait early */
 		stop_child(player);
 		break;
 	case PL_COMMAND_BLANK:
+		/* nothing follows an end */
+		take_out_url(player);
 		blank_child(player);
 		break;
 	case PL_COMMAND_SET_TIME:
 		obs_source_media_set_time(player->child, command->time_ms);
 		break;
-	case PL_COMMAND_SET_CHILD_SETTINGS: {
-		/* Every settings change on the source sends these, but the child reopens a URL on any update and a file on
-		 * a speed or decoder change, so unchanged values are not sent on */
-		if (child_settings_equal(&player->settings, &command->child))
-			break;
-		player->settings = command->child;
-		obs_data_t *data = obs_data_create();
-		write_child_settings(data, &player->settings);
-		update_child_ignoring_ends(player, data);
-		obs_data_release(data);
+	case PL_COMMAND_SET_CHILD_SETTINGS:
+		change_child_settings(player, &command->child);
 		break;
-	}
 	case PL_COMMAND_QUIT:
 		break;
 	}
@@ -340,6 +452,7 @@ bool pl_player_start(struct pl_player *player, obs_source_t *child)
 	player->settings.hw_decode = true;
 	player->settings.restart_on_activate = true;
 	player->settings.speed_percent = 100;
+	player->applied = player->settings;
 	if (!pl_command_queue_init(&player->queue))
 		return false;
 	if (os_event_init(&player->child_updated, OS_EVENT_TYPE_AUTO) != 0) {
@@ -393,6 +506,8 @@ void pl_player_shutdown(struct pl_player *player)
 	os_event_destroy(player->capture_answered);
 	os_event_destroy(player->child_updated);
 	pl_command_queue_free(&player->queue);
+	bfree(player->url);
+	player->url = NULL;
 }
 
 /* Load, stop and clear: withdraw before and after numbering the request, so a load the player is starting at
@@ -419,6 +534,11 @@ void pl_player_load(struct pl_player *player, const char *path, bool is_url, boo
 bool pl_player_load_pending(struct pl_player *player)
 {
 	return os_atomic_load_long(&player->loads_requested) != os_atomic_load_long(&player->loads_handled);
+}
+
+bool pl_player_url_out(const struct pl_player *player)
+{
+	return os_atomic_load_bool(&player->url_out);
 }
 
 void pl_player_play_pause(struct pl_player *player, bool pause)

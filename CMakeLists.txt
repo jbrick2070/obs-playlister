@@ -74,6 +74,8 @@ target_sources(
     src/shuffler.c
     src/core/audio-queue.h
     src/core/audio-queue.c
+    src/core/child-settings.h
+    src/core/child-settings.c
     src/core/command-queue.h
     src/core/command-queue.c
     src/core/entry.h

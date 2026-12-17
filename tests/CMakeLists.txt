@@ -59,6 +59,8 @@ obs_playlister_add_test(test-command-queue test-command-queue.c "${CMAKE_SOURCE_
 obs_playlister_add_test(test-load-tracker test-load-tracker.c "${CMAKE_SOURCE_DIR}/src/core/load-tracker.c")
 # The child's audio on its way from the capture callback to video_tick
 obs_playlister_add_test(test-audio-queue test-audio-queue.c "${CMAKE_SOURCE_DIR}/src/core/audio-queue.c")
+# What the player does with a change of the child's settings while the child does not play (R-UP-87)
+obs_playlister_add_test(test-child-settings test-child-settings.c "${CMAKE_SOURCE_DIR}/src/core/child-settings.c")
 # Container entries: copies, natural order, the extension filter, display order, modes and occurrence keys
 set(_core "${CMAKE_SOURCE_DIR}/src/core")
 obs_playlister_add_test(test-entry test-entry.c "${_core}/entry-list.c")

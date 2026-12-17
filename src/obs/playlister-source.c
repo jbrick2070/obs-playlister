@@ -937,6 +937,8 @@ static enum obs_media_state mps_get_state(void *data)
 	/* a held still is playing or paused by our own state (R-DIR-9) */
 	if (hold_shown(mps))
 		return media_state(mps) == OBS_MEDIA_STATE_PAUSED ? OBS_MEDIA_STATE_PAUSED : OBS_MEDIA_STATE_PLAYING;
+	if (pl_player_url_out(&mps->player))
+		return media_state(mps);
 	return obs_source_media_get_state(mps->current_media_source);
 }
 
@@ -1468,10 +1470,10 @@ static bool state_stopped(enum obs_media_state state)
 
 /* Stopped by our own state, set when a request is made, or by the child's, set when it ran: the child applies
  * queued actions a tick or more later, and reports PLAYING or PAUSED even for media it ignored. A held still goes by
- * our own state alone, as the child ended at once (R-DIR-9). */
+ * our own state alone, as the child ended at once (R-DIR-9), and so does a URL that was taken out (R-UP-87). */
 static bool playback_stopped(struct media_playlist_source *mps, bool held)
 {
-	if (held)
+	if (held || pl_player_url_out(&mps->player))
 		return state_stopped(media_state(mps));
 	return state_stopped(media_state(mps)) || state_stopped(obs_source_media_get_state(mps->current_media_source));
 }
@@ -1866,8 +1868,10 @@ static void mps_activate(void *data)
 			}
 		} else if (mps->actual_media &&
 			   (media_state(mps) == OBS_MEDIA_STATE_PAUSED ||
-			    obs_source_media_get_state(mps->current_media_source) == OBS_MEDIA_STATE_PAUSED)) {
-			/* only with an item loaded: after a clear the child still reports the state of the media it had */
+			    (!pl_player_url_out(&mps->player) &&
+			     obs_source_media_get_state(mps->current_media_source) == OBS_MEDIA_STATE_PAUSED))) {
+			/* only with an item loaded: after a clear the child still reports the state of the media it had. So
+			 * it does for a URL that was taken out of it (R-UP-87): one the user stopped then stays stopped. */
 			pl_player_play_pause(&mps->player, false);
 			set_media_state(mps, OBS_MEDIA_STATE_PLAYING);
 		}

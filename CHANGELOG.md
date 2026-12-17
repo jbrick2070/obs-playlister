@@ -15,6 +15,12 @@ tested by hand in a live OBS yet (TESTING.md, "Fourth pass").
   between two scenes that both hold it, two copies in one scene, a nested scene, a Show transition, a second canvas),
   its sound went out at full level on every track, past the fader, the mute and the track choice. The inner player is
   now on no track of its own, so the only way to the mix is through Playlister.
+- Changing Speed or hardware decoding on a paused, stopped or ended Playlister started its clip, on air, while the
+  source still said paused or stopped (R-UP-87). Such a change now waits: a paused clip starts again from its
+  beginning, at the new speed, when you press Play; a stopped or ended one gets it with the next clip it loads. A clip
+  that is playing still starts again at once, as the note under Speed says.
+- A web address that was stopped, or the last one of a list with Loop off, was back on air within 10 seconds
+  (R-UP-87): OBS opens such an address again by itself. Now it stays stopped until you press Play.
 
 ## [1.7.0] - 2026-12-02
 

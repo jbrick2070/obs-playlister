@@ -19,6 +19,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #pragma once
 
 #include <obs-module.h>
+#include "core/child-settings.h"
 #include "core/command-queue.h"
 #include "core/load-tracker.h"
 
@@ -43,13 +44,18 @@ struct pl_player {
 	volatile bool capture_requested; /* set before a replacing load's unload: video_render keeps the picture */
 	os_event_t *capture_answered;    /* signaled by video_render once it has answered that request */
 	volatile bool frame_release;     /* set on stop, clear and blank: video_render lets the held frame go */
+	volatile bool url_out;           /* a URL that is not to play was taken out of the child (R-UP-87) */
 
 	/* player thread only */
-	struct pl_child_settings settings;
-	bool starting;      /* the loaded media has not shown progress yet (R-UP-79) */
-	bool starting_url;  /* that media is a URL: the longer startup window */
-	uint64_t loaded_ns; /* when it was loaded */
-	bool pause_held;    /* a pause waits for that media to start */
+	struct pl_child_settings settings; /* as the source wants them: written with every load */
+	struct pl_child_settings applied;  /* as the child has them; they differ while a change waits (R-UP-87) */
+	bool loaded;                       /* the child has a path */
+	char *url;                         /* the last load's URL, also while it is taken out; NULL for a file */
+	bool paused;                       /* a pause was asked for and no play, load, stop or clear since */
+	bool starting;                     /* the loaded media has not shown progress yet (R-UP-79) */
+	bool starting_url;                 /* that media is a URL: the longer startup window */
+	uint64_t loaded_ns;                /* when it was loaded */
+	bool pause_held;                   /* a pause waits for that media to start */
 };
 
 bool pl_player_start(struct pl_player *player, obs_source_t *child);
@@ -61,6 +67,8 @@ void pl_player_shutdown(struct pl_player *player);
  * first frame (R-BEH-8). */
 void pl_player_load(struct pl_player *player, const char *path, bool is_url, bool still, bool hold_frame);
 void pl_player_play_pause(struct pl_player *player, bool pause);
+/* Whether the last load's URL was taken out of the child (R-UP-87): the child's own state means nothing then */
+bool pl_player_url_out(const struct pl_player *player);
 void pl_player_stop(struct pl_player *player);
 /* Empties the child's path and stops the child (never the playlist source itself) */
 void pl_player_clear(struct pl_player *player);
