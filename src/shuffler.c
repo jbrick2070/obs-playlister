@@ -44,6 +44,7 @@ void shuffler_init(struct shuffler *s)
 	s->head = 0;
 	s->next = 0;
 	s->history = 0;
+	s->announced = NULL;
 	s->loop = false;
 	da_init(s->shuffled_files);
 }
@@ -63,6 +64,7 @@ void shuffler_reshuffle(struct shuffler *s)
 	s->head = 0;
 	s->next = 0;
 	s->history = s->shuffled_files.num;
+	s->announced = NULL;
 }
 
 static inline void shuffler_determine_one_(struct shuffler *s, size_t avoid_last_n)
@@ -72,6 +74,11 @@ static inline void shuffler_determine_one_(struct shuffler *s, size_t avoid_last
 	size_t range_len = s->shuffled_files.num - s->head - avoid_last_n;
 	/* Playlister's own generator, not rand(): seeded once for every thread and even over any length (core/random.h) */
 	size_t selected = s->head + pl_random_below(range_len);
+	/* what was announced is what comes; where it may not come any more, the draw is free */
+	size_t announced = s->announced ? da_find(s->shuffled_files, &s->announced, 0) : DARRAY_INVALID;
+	if (announced != DARRAY_INVALID && announced >= s->head && announced < s->head + range_len)
+		selected = announced;
+	s->announced = NULL;
 	da_swap(s->shuffled_files, s->head, selected);
 
 	if (s->head == s->history)
@@ -159,6 +166,61 @@ struct media_file_data *shuffler_next(struct shuffler *s)
 	return item;
 }
 
+/* The places the next draw picks from, as shuffler_peek_next goes about it; false when it draws nothing: the next item
+ * is drawn already, or there is none */
+static bool next_draw_range(const struct shuffler *s, size_t *from, size_t *to)
+{
+	const size_t num = s->shuffled_files.num;
+	if (num && s->next == num && s->next == s->history) {
+		/* the pass is used up: the first draw of a new one (shuffler_auto_reshuffle) */
+		*from = 0;
+		*to = num > NOT_SAME_BEFORE ? num - NOT_SAME_BEFORE : 1;
+		return s->loop;
+	}
+	*from = s->head;
+	*to = num;
+	return s->next == s->head && s->head < num;
+}
+
+struct media_file_data *shuffler_announce_next(struct shuffler *s, shuffler_may_play_fn may_play, void *param)
+{
+	struct media_file_data *const *files = s->shuffled_files.array;
+	size_t from, to;
+	if (!next_draw_range(s, &from, &to)) {
+		/* drawn already, after Previous and at the start of a new pass: the first that may play, the way
+		 * shuffler_next goes. With none, what is left of the pass is drawn from after them. */
+		const size_t num = s->shuffled_files.num;
+		size_t at = s->next;
+		for (size_t steps = 0; steps < num && at != s->head; steps++) {
+			if (at < num && may_play(param, files[at]))
+				return files[at];
+			at++;
+			if (at >= num && at != s->head)
+				at = 0;
+		}
+		if (at != s->head || s->head >= num)
+			return NULL;
+		from = s->head;
+		to = num;
+	}
+
+	size_t playable = 0;
+	for (size_t i = from; i < to; i++) {
+		if (!may_play(param, files[i]))
+			continue;
+		if (files[i] == s->announced)
+			return s->announced;
+		playable++;
+	}
+	s->announced = NULL;
+	size_t pick = playable ? pl_random_below(playable) : 0;
+	for (size_t i = from; i < to && playable && !s->announced; i++) {
+		if (may_play(param, files[i]) && pick-- == 0)
+			s->announced = files[i];
+	}
+	return s->announced;
+}
+
 bool shuffler_add(struct shuffler *s, struct media_file_data items[], size_t count)
 {
 	for (size_t i = 0; i < count; i++) {
@@ -224,6 +286,9 @@ static void shuffler_remove_at(struct shuffler *s, size_t index)
 	 *    ordered            order irrelevant               ordered
 	 */
 
+	if (s->shuffled_files.array[index] == s->announced)
+		s->announced = NULL;
+
 	/* update next before index may be updated */
 	if (index < s->next)
 		s->next--;
@@ -271,6 +336,7 @@ void shuffler_clear(struct shuffler *s)
 	s->head = 0;
 	s->next = 0;
 	s->history = 0;
+	s->announced = NULL;
 }
 
 void build_shuffled_files(struct darray *src, struct darray *dst)
@@ -526,6 +592,12 @@ static void shuffler_update_files_(struct shuffler *s, struct darray *array, boo
 	if (new_files.num) {
 		// build new shuffled files (really just flattened)
 		build_shuffled_files(&new_files.da, &shuffled_files.da);
+
+		/* the announced item in the new list, while the old one it points into is still there */
+		if (s->announced) {
+			size_t announced = find_media_index(&shuffled_files.da, s->announced, 0);
+			s->announced = announced != DARRAY_INVALID ? shuffled_files.array[announced] : NULL;
+		}
 
 		if (s->shuffled_files.num == 0) {
 			s->history = shuffled_files.num; // no history

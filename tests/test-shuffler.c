@@ -511,6 +511,23 @@ static bool is_list_item(struct darray *rows, const struct media_file_data *item
 /* R-UP-73, R-UP-75, R-UP-76: random edits of short lists of file and folder rows (each followed by a loop setting
  * and, usually, a selection, as in mps_update), selections, next and previous keep the invariant, and next and
  * previous return list items */
+static bool any_may_play(void *param, const struct media_file_data *item)
+{
+	(void)param;
+	return item != NULL;
+}
+
+/* R-UP-94: announcing moves nothing, says the same when asked again, and finds an item whenever one follows */
+static struct media_file_data *announce(struct shuffler *shuffler)
+{
+	struct shuffler before = *shuffler;
+	struct media_file_data *item = shuffler_announce_next(shuffler, any_may_play, NULL);
+	assert(shuffler->head == before.head && shuffler->next == before.next && shuffler->history == before.history);
+	assert((item != NULL) == shuffler_has_next(shuffler));
+	assert(shuffler_announce_next(shuffler, any_may_play, NULL) == item);
+	return item;
+}
+
 static void test_random_operations_keep_invariant(void)
 {
 	struct shuffler shuffler;
@@ -525,6 +542,7 @@ static void test_random_operations_keep_invariant(void)
 	for (int step = 0; step < 50000; step++) {
 		int op = rand() % 8;
 		size_t playable = flattened_count(&rows.da);
+		struct media_file_data *announced = rand() % 2 ? announce(&shuffler) : NULL;
 		if (op < 2 || !playable) {
 			/* keep each row with probability 3/4, then add up to two new ones */
 			DARRAY(struct media_file_data) edited;
@@ -564,6 +582,7 @@ static void test_random_operations_keep_invariant(void)
 			if (shuffler_has_next(&shuffler)) {
 				struct media_file_data *item = shuffler_next(&shuffler);
 				assert(is_list_item(&rows.da, item));
+				assert(!announced || item == announced);
 			}
 		} else if (op < 7) {
 			if (shuffler_has_prev(&shuffler)) {
@@ -571,8 +590,13 @@ static void test_random_operations_keep_invariant(void)
 				assert(is_list_item(&rows.da, item));
 			}
 		} else {
-			/* Play Selected File */
-			shuffler_select(&shuffler, flattened_item(&rows.da, rand() % playable));
+			/* Play Selected File: an item announced but not drawn still comes next, unless it is the one */
+			struct media_file_data *selected = flattened_item(&rows.da, rand() % playable);
+			announced = announce(&shuffler);
+			const bool drawn = shuffler.next != shuffler.head; /* after Previous */
+			shuffler_select(&shuffler, selected);
+			if (announced && !drawn && announced != selected)
+				assert(announce(&shuffler) == announced);
 		}
 		assert_invariant(&shuffler);
 	}
@@ -583,6 +607,209 @@ static void test_random_operations_keep_invariant(void)
 		free_folder_items(&rows.array[i]);
 	}
 	da_free(rows);
+}
+
+/* ---- R-UP-94: the item announced as next ---- */
+
+#define ANNOUNCE_ITEMS 6
+
+static void announce_setup(struct shuffler *shuffler, struct darray *rows)
+{
+	shuffler_init(shuffler);
+	shuffler_set_loop(shuffler, true);
+	darray_init(rows);
+	ArrayInit(rows, ANNOUNCE_ITEMS);
+	shuffler_update_files(shuffler, rows);
+}
+
+static size_t place_of(const struct media_file_data *item)
+{
+	assert(item && item->index < ANNOUNCE_ITEMS);
+	return item->index;
+}
+
+/* Every pass plays every item once, whatever was announced and whatever the operator jumped to */
+static void test_announced_items_stay_in_the_pass(void)
+{
+	struct shuffler shuffler;
+	DARRAY(struct media_file_data) rows;
+	announce_setup(&shuffler, &rows.da);
+	size_t last = ANNOUNCE_ITEMS;
+	for (int pass = 0; pass < 2000; pass++) {
+		int played[ANNOUNCE_ITEMS] = {0};
+		const int jump_at = 1 + rand() % (ANNOUNCE_ITEMS - 1);
+		for (int i = 0; i < ANNOUNCE_ITEMS; i++) {
+			struct media_file_data *announced = announce(&shuffler);
+			struct media_file_data *item = NULL;
+			if (i == jump_at) {
+				/* to an item that has not played in this pass and is not the announced one, if there is one */
+				for (size_t j = 0; j < ANNOUNCE_ITEMS && !item; j++) {
+					if (!played[j] && &rows.array[j] != announced)
+						item = &rows.array[j];
+				}
+			}
+			if (item) {
+				shuffler_select(&shuffler, item);
+				assert(announce(&shuffler) == announced);
+			} else {
+				item = shuffler_next(&shuffler);
+				assert(item == announced);
+			}
+			assert(i > 0 || place_of(item) != last); /* not the same item twice in a row */
+			played[place_of(item)]++;
+			last = place_of(item);
+		}
+		for (size_t j = 0; j < ANNOUNCE_ITEMS; j++)
+			assert(played[j] == 1);
+	}
+	shuffler_destroy(&shuffler);
+	ArrayDestroy(&rows.da);
+}
+
+/* Each item opens a pass, and follows each other item, about equally often */
+static void test_announced_items_are_even(void)
+{
+	struct shuffler shuffler;
+	DARRAY(struct media_file_data) rows;
+	announce_setup(&shuffler, &rows.da);
+	const int passes = 60000;
+	int opened[ANNOUNCE_ITEMS] = {0};
+	int followed[ANNOUNCE_ITEMS][ANNOUNCE_ITEMS] = {{0}};
+	for (int pass = 0; pass < passes; pass++) {
+		size_t before = ANNOUNCE_ITEMS;
+		for (int i = 0; i < ANNOUNCE_ITEMS; i++) {
+			announce(&shuffler);
+			size_t now = place_of(shuffler_next(&shuffler));
+			if (i == 0)
+				opened[now]++;
+			else
+				followed[before][now]++;
+			before = now;
+		}
+	}
+	for (size_t a = 0; a < ANNOUNCE_ITEMS; a++) {
+		const int open_share = passes / ANNOUNCE_ITEMS;
+		assert(opened[a] > open_share * 95 / 100 && opened[a] < open_share * 105 / 100);
+		for (size_t b = 0; b < ANNOUNCE_ITEMS; b++) {
+			const int follow_share = passes / ANNOUNCE_ITEMS;
+			if (a != b)
+				assert(followed[a][b] > follow_share * 95 / 100 &&
+				       followed[a][b] < follow_share * 105 / 100);
+		}
+	}
+	shuffler_destroy(&shuffler);
+	ArrayDestroy(&rows.da);
+}
+
+static bool is_not(void *param, const struct media_file_data *item)
+{
+	return item != param;
+}
+
+static void test_announced_item_may_not_play(void)
+{
+	struct shuffler shuffler;
+	DARRAY(struct media_file_data) rows;
+	announce_setup(&shuffler, &rows.da);
+	struct media_file_data *first = announce(&shuffler);
+	/* it failed meanwhile: another is announced, and that one comes */
+	struct media_file_data *other = shuffler_announce_next(&shuffler, is_not, first);
+	assert(other && other != first);
+	assert(shuffler_next(&shuffler) == other);
+	/* only the failed one is left of the pass: nothing can be named, though something follows */
+	for (int i = 2; i < ANNOUNCE_ITEMS; i++) {
+		struct media_file_data *next = shuffler_announce_next(&shuffler, is_not, first);
+		assert(next && next != first && shuffler_next(&shuffler) == next);
+	}
+	assert(!shuffler_announce_next(&shuffler, is_not, first) && shuffler_has_next(&shuffler));
+	assert(announce(&shuffler) == first);
+
+	/* without loop, nothing follows the last item of the pass */
+	shuffler_set_loop(&shuffler, false);
+	assert(shuffler_next(&shuffler) == first);
+	assert(!announce(&shuffler));
+	/* a new pass forgets what was announced for the old one */
+	shuffler_set_loop(&shuffler, true);
+	assert(announce(&shuffler) != first);
+	shuffler_reshuffle(&shuffler);
+	assert(!shuffler.announced);
+	shuffler_destroy(&shuffler);
+	ArrayDestroy(&rows.da);
+}
+
+static const struct media_file_data *unplayable[ANNOUNCE_ITEMS];
+
+static bool is_playable(void *param, const struct media_file_data *item)
+{
+	UNUSED_PARAMETER(param);
+	for (size_t i = 0; i < ANNOUNCE_ITEMS; i++) {
+		if (unplayable[i] == item)
+			return false;
+	}
+	return true;
+}
+
+/* After Previous the next items are drawn already. Those that may not play are passed over, as the source does, and
+ * the announced item is the one that comes. */
+static void test_announced_after_previous(void)
+{
+	for (int run = 0; run < 500; run++) {
+		struct shuffler shuffler;
+		DARRAY(struct media_file_data) rows;
+		announce_setup(&shuffler, &rows.da);
+		for (size_t i = 0; i < ANNOUNCE_ITEMS; i++)
+			unplayable[i] = NULL;
+		struct media_file_data *played[4];
+		for (int i = 0; i < 4; i++)
+			played[i] = shuffler_next(&shuffler);
+		for (int i = 0; i < 3; i++)
+			shuffler_prev(&shuffler);
+		assert(announce(&shuffler) == played[1]);
+		/* the one that follows fails, then all that were drawn */
+		for (int failed = 0; failed < 3; failed++) {
+			unplayable[failed] = played[1 + failed];
+			struct media_file_data *announced = shuffler_announce_next(&shuffler, is_playable, NULL);
+			assert(announced && is_playable(NULL, announced));
+			assert(failed == 2 || announced == played[2 + failed]);
+			assert(shuffler_announce_next(&shuffler, is_playable, NULL) == announced);
+		}
+		struct media_file_data *announced = shuffler_announce_next(&shuffler, is_playable, NULL);
+		struct media_file_data *next = shuffler_next(&shuffler);
+		while (!is_playable(NULL, next))
+			next = shuffler_next(&shuffler);
+		assert(next == announced);
+		shuffler_destroy(&shuffler);
+		ArrayDestroy(&rows.da);
+	}
+}
+
+/* The announced item stays announced when the list changes around it, and goes with its row */
+static void test_announced_item_in_a_new_list(void)
+{
+	struct shuffler shuffler;
+	DARRAY(struct media_file_data) rows;
+	DARRAY(struct media_file_data) copy;
+	announce_setup(&shuffler, &rows.da);
+	play_next_items(&shuffler, 2);
+	size_t announced = place_of(announce(&shuffler));
+	da_init(copy);
+	ArrayDeepCopy(&rows.da, &copy.da);
+	shuffler_update_files(&shuffler, &copy.da);
+	ArrayDestroy(&rows.da);
+	assert(announce(&shuffler) == &copy.array[announced]);
+
+	da_init(rows);
+	ArrayDeepCopy(&copy.da, &rows.da);
+	bfree(rows.array[announced].id);
+	da_free(rows.array[announced].folder_items);
+	da_erase(rows, announced);
+	shuffler_update_files(&shuffler, &rows.da);
+	ArrayDestroy(&copy.da);
+	assert(!shuffler.announced);
+	struct media_file_data *next = announce(&shuffler);
+	assert(next && shuffler_next(&shuffler) == next);
+	shuffler_destroy(&shuffler);
+	ArrayDestroy(&rows.da);
 }
 
 /* ---- Q-05: the indexed match of old items with new ones ---- */
@@ -878,6 +1105,12 @@ int main(void)
 	test_new_pass_after_used_up_pass();
 	printf("test_random_operations_keep_invariant\n");
 	test_random_operations_keep_invariant();
+	printf("announced items\n");
+	test_announced_items_stay_in_the_pass();
+	test_announced_items_are_even();
+	test_announced_item_may_not_play();
+	test_announced_after_previous();
+	test_announced_item_in_a_new_list();
 	printf("test_indexed_update_matches_the_scan\n");
 	test_indexed_update_matches_the_scan(true);
 	test_indexed_update_matches_the_scan(false);

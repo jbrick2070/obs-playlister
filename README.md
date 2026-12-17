@@ -141,7 +141,7 @@ hardware decoding restarts the item that is playing. Removing or changing the ro
 | **Status** and **Refresh** | | See [Status lines](#status-lines). |
 | **Loop playlist** | on | After the last item, start again at the first. |
 | **Shuffle** | off | Play in a random order. Adding or removing items does not shuffle again. |
-| **Now playing** and **Next** | | What plays and what follows. With Shuffle on, the next item is chosen only when it starts, so Next says so. |
+| **Now playing** and **Next** | | What plays and what follows, with Shuffle on too. |
 | **Play item** and **Play now** | | Jump to any item of the list. |
 
 Tick **Show advanced options** for the rest:
@@ -196,7 +196,6 @@ Found a problem or a wrong translation? Report it on [GitHub Issues](https://git
 - The Properties window cannot update Now playing and Next by itself when an item ends, because that can crash OBS
   while the window is open. Press Refresh or reopen the window. A controller can show it live (see
   [For controllers and scripts](#for-controllers-and-scripts)).
-- With Shuffle on, the next item is not known before it starts.
 - No audio track or subtitle selection.
 - Folders play in this source only. The Directory Sorter script could also fill a VLC Video Source or an Image
   Slideshow; Playlister does not.

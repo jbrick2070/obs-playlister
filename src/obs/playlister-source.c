@@ -549,11 +549,16 @@ static const struct media_file_data *position_item(const struct media_playlist_s
 	return index != DARRAY_INVALID ? &row->folder_items.array[index] : NULL;
 }
 
+static bool shuffle_may_play(void *param, const struct media_file_data *item)
+{
+	return item_loadable(param, item);
+}
+
 /* What plays after the playing item, without moving anything: the way playlist_next_locked would go. While nothing
  * plays (stopped, ended, or nothing loaded) it is the item Play starts. NULL when nothing follows. With Shuffle on the
- * next item is drawn only when it starts, so that a jump to another item cannot leave a drawn one out of the pass:
- * it is known only where the shuffler has drawn it already (after Previous, and at the start of a new pass), and
- * otherwise *undecided is set. The caller holds the list lock. */
+ * shuffler chooses the next item here and keeps to it, without drawing it, so that a jump to another item does not
+ * leave it out of the pass. *undecided is set where it cannot choose: nothing left of the pass may play now. The
+ * caller holds the list lock. */
 static const struct media_file_data *peek_next_locked(struct media_playlist_source *mps, bool *undecided)
 {
 	*undecided = false;
@@ -562,12 +567,9 @@ static const struct media_file_data *peek_next_locked(struct media_playlist_sour
 	if (!mps->actual_media || state_stopped(media_state(mps)))
 		return position_item(mps);
 	if (mps->shuffle) {
-		const struct shuffler *s = &mps->shuffler;
-		if (s->next < s->head && s->next < s->shuffled_files.num &&
-		    item_loadable(mps, s->shuffled_files.array[s->next]))
-			return s->shuffled_files.array[s->next];
-		*undecided = shuffler_has_next(&mps->shuffler);
-		return NULL;
+		const struct media_file_data *drawn = shuffler_announce_next(&mps->shuffler, shuffle_may_play, mps);
+		*undecided = !drawn && shuffler_has_next(&mps->shuffler);
+		return drawn;
 	}
 
 	const struct media_file_data *row = mps->current_media;

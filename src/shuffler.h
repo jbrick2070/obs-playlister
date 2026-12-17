@@ -1,6 +1,7 @@
 /*
 Media Playlist Source
 Copyright (C) 2023 Ian Rodriguez ianlemuelr@gmail.com
+Copyright (C) 2026 Jeffrey A. Brick
 
 This program is free software; you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -31,7 +32,13 @@ struct shuffler {
 	size_t head;
 	size_t next;
 	size_t history;
+	/* what the next draw picks, once it was announced (shuffler_announce_next), or NULL; not drawn yet, so a jump to
+	 * another item leaves it in the pass */
+	struct media_file_data *announced;
 };
+
+/* Whether an item may be played now */
+typedef bool (*shuffler_may_play_fn)(void *param, const struct media_file_data *item);
 
 void shuffler_init(struct shuffler *s);
 void shuffler_destroy(struct shuffler *s);
@@ -45,6 +52,10 @@ struct media_file_data *shuffler_peek_prev(struct shuffler *s);
 struct media_file_data *shuffler_peek_next(struct shuffler *s);
 struct media_file_data *shuffler_prev(struct shuffler *s);
 struct media_file_data *shuffler_next(struct shuffler *s);
+/* R-UX-11: the item shuffler_next will return, without moving anything: the order, the history and what is left of the
+ * pass stay as they are. The answer stays the same until that item is played, goes or may not be played any more. NULL
+ * when nothing follows, or when nothing that is left of the pass may be played. */
+struct media_file_data *shuffler_announce_next(struct shuffler *s, shuffler_may_play_fn may_play, void *param);
 static void shuffler_select_index(struct shuffler *s, size_t index);
 void shuffler_select(struct shuffler *s, const struct media_file_data *data);
 void shuffler_clear(struct shuffler *s);

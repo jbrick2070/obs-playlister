@@ -9,6 +9,11 @@ version numbers are the ones in `buildspec.json`.
 Fixes found by reading the code and by running the plugin on a windowless OBS 33.0 (2026-12-17). None of it has been
 tested by hand in a live OBS yet (TESTING.md, "Fourth pass").
 
+### Added
+
+- **Next** names the item that follows with Shuffle on too, in Properties and for controllers such as a Stream Deck
+  (R-UX-11, R-UP-94). The random order is as random as before, and playing another item in between leaves nothing out.
+
 ### Fixed
 
 - A muted Playlister could still be heard (R-UP-86). While OBS met the source twice in what it was showing (a fade

@@ -27,7 +27,7 @@ fields below. With neither, the response has `sources`: an array with these fiel
 | `source_uuid` | string | The source's UUID |
 | `playing` | string | The name of the item that is loaded: a playlist entry's title, else the file name, else the last part of the address. Empty when nothing is loaded |
 | `next` | string | The name of the item that follows; while nothing plays, the item Play starts. Empty when nothing follows or it is not decided |
-| `next_decided` | bool | False when Shuffle is on and the next item is chosen only when it starts |
+| `next_decided` | bool | False when Shuffle is on and nothing that is left of its round can be played now, so the next item is chosen when it starts. Up to 1.7.0: false almost always with Shuffle on |
 | `state` | string | `playing`, `paused`, `stopped`, `ended`, `opening`, `error` or `none` |
 | `status` | string | The worst of the Status lines: `ok`, `warning` or `error` |
 | `row` | number | The playing item's row in the Playlist, from 1; 0 when nothing is loaded |
