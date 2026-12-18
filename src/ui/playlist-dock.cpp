@@ -20,8 +20,11 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 
 #include <obs-frontend-api.h>
 #include <obs.h>
+#include <plugin-support.h>
+#include <util/dstr.h>
 
 #include <QApplication>
+#include <QElapsedTimer>
 #include <QList>
 #include <QObject>
 #include <QPointer>
@@ -32,6 +35,8 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 
 #include "core/text.h"
 #include "obs/dock-feed.h"
+#include "obs/help-open.h"
+#include "obs/help-url.h"
 #include "ui/playlist-dock-view.hpp"
 
 namespace {
@@ -42,8 +47,42 @@ constexpr const char *kDockSource = "dock_source";
 constexpr int kTickMs = 250;
 /* the sources are listed every 4th tick, once a second */
 constexpr int kEnumerateEvery = 4;
+/* what plays and what comes next every 2nd tick, 500 ms */
+constexpr int kNowEvery = 2;
+/* the status block at least this often while shown */
+constexpr qint64 kStatusAtLeastMs = 10000;
 
 using SourceChoice = PlaylistDockView::SourceChoice;
+
+DockMediaState dockState(enum obs_media_state state)
+{
+	switch (state) {
+	case OBS_MEDIA_STATE_PLAYING:
+		return DockMediaState::Playing;
+	case OBS_MEDIA_STATE_OPENING:
+	case OBS_MEDIA_STATE_BUFFERING:
+		return DockMediaState::Opening;
+	case OBS_MEDIA_STATE_PAUSED:
+		return DockMediaState::Paused;
+	case OBS_MEDIA_STATE_STOPPED:
+		return DockMediaState::Stopped;
+	case OBS_MEDIA_STATE_ENDED:
+		return DockMediaState::Ended;
+	case OBS_MEDIA_STATE_ERROR:
+		return DockMediaState::Error;
+	case OBS_MEDIA_STATE_NONE:
+	default:
+		return DockMediaState::None;
+	}
+}
+
+/* pl_help_open's later answer, from another thread: it only logs; the panel is not touched there */
+void dock_help_waited(void *ctx, bool ok)
+{
+	(void)ctx;
+	if (!ok)
+		obs_log(LOG_WARNING, "Help: no web browser opened");
+}
 
 bool sameSources(const QList<SourceChoice> &a, const QList<SourceChoice> &b)
 {
@@ -69,6 +108,13 @@ public:
 		connect(
 			view_, &PlaylistDockView::sourceChosen, this, [this](const QString &uuid) { choose(uuid); },
 			Qt::QueuedConnection);
+		connect(view_, &PlaylistDockView::transportPressed, this,
+			[this](DockTransport action) { transport(action); });
+		connect(view_, &PlaylistDockView::loopToggled, this, [this](bool on) { setOption("loop", on); });
+		connect(view_, &PlaylistDockView::shuffleToggled, this, [this](bool on) { setOption("shuffle", on); });
+		connect(view_, &PlaylistDockView::propertiesPressed, this, [this]() { openProperties(); });
+		connect(view_, &PlaylistDockView::helpPressed, this, [this]() { openHelp(); });
+		view_->clearSource();
 	}
 
 	~PlaylistDockController() override { releaseSource(); }
@@ -86,6 +132,11 @@ public:
 			}
 		}
 		view_->setSources(sources_, chosen_);
+		forgetReadings();
+		if (weak_)
+			view_->setControlsEnabled(true);
+		else
+			view_->clearSource();
 	}
 
 	QString chosen() const { return chosen_; }
@@ -97,6 +148,8 @@ public:
 		chosen_.clear();
 		sources_.clear();
 		view_->setSources({}, {});
+		view_->clearSource();
+		forgetReadings();
 	}
 
 	/* another scene collection: the next tick lists its sources at once */
@@ -119,6 +172,7 @@ private:
 		}
 		/* the first tick after it is shown does every read */
 		fresh_ = true;
+		statusDue_ = true;
 		if (!timer_.isActive())
 			timer_.start();
 		tick();
@@ -127,10 +181,178 @@ private:
 	void tick()
 	{
 		ticks_++;
-		if (fresh_ || enumerateNow_ || ticks_ % kEnumerateEvery == 0)
+		const bool fresh = fresh_;
+		if (fresh || enumerateNow_ || ticks_ % kEnumerateEvery == 0)
 			enumerate();
 		fresh_ = false;
 		enumerateNow_ = false;
+		read(fresh || ticks_ % kNowEvery == 0);
+	}
+
+	/* A strong reference to the chosen source for this tick or press; a source that is gone clears the choice */
+	obs_source_t *strongSource()
+	{
+		if (!weak_)
+			return nullptr;
+		obs_source_t *source = obs_weak_source_get_source(weak_);
+		if (!source) {
+			releaseSource();
+			chosen_.clear();
+			view_->clearSource();
+			forgetReadings();
+			enumerateNow_ = true;
+		}
+		return source;
+	}
+
+	/* R-DOCK-6: the media state and time every tick; with names, what plays and what comes next, and the status
+	 * block only when something it shows may have changed, and at least every 10 s */
+	void read(bool names)
+	{
+		obs_source_t *source = strongSource();
+		if (!source)
+			return;
+		view_->setMediaState(dockState(obs_source_media_get_state(source)), obs_source_media_get_time(source),
+				     obs_source_media_get_duration(source));
+		const bool active = obs_source_active(source);
+		if (active != lastActive_) {
+			lastActive_ = active;
+			statusDue_ = true;
+		}
+		if (names)
+			readNow(source);
+		obs_source_release(source);
+	}
+
+	void readNow(obs_source_t *source)
+	{
+		const long revision = pl_dock_list_revision(source);
+		const bool withStatus = statusDue_ || revision != statusRevision_ || !statusClock_.isValid() ||
+					statusClock_.elapsed() >= kStatusAtLeastMs;
+		struct pl_dock_now now = {};
+		if (pl_dock_read_now(source, withStatus, &now)) {
+			const QString playing = QString::fromUtf8(now.playing);
+			const QString next = QString::fromUtf8(now.next);
+			const bool moved = playing != lastPlaying_ || next != lastNext_ ||
+					   now.next_decided != lastDecided_;
+			lastPlaying_ = playing;
+			lastNext_ = next;
+			lastDecided_ = now.next_decided;
+			view_->setNow(now);
+			if (withStatus) {
+				/* read together with these names: it is current */
+				statusDue_ = false;
+				statusRevision_ = revision;
+				statusClock_.start();
+			} else if (moved) {
+				/* what plays or comes next changed: the status follows at the next reading */
+				statusDue_ = true;
+			}
+		}
+		pl_dock_now_free(&now);
+	}
+
+	/* the next reading is a first one */
+	void forgetReadings()
+	{
+		statusDue_ = true;
+		statusRevision_ = -1;
+		statusClock_.invalidate();
+		lastPlaying_.clear();
+		lastNext_.clear();
+		lastDecided_ = true;
+	}
+
+	/* the buttons do what OBS's media controls do (R-DOCK-5) */
+	void transport(DockTransport action)
+	{
+		obs_source_t *source = strongSource();
+		if (!source)
+			return;
+		switch (action) {
+		case DockTransport::Previous:
+			obs_source_media_previous(source);
+			break;
+		case DockTransport::Next:
+			obs_source_media_next(source);
+			break;
+		case DockTransport::Restart:
+			obs_source_media_restart(source);
+			break;
+		case DockTransport::Stop:
+			obs_source_media_stop(source);
+			break;
+		case DockTransport::PlayPause:
+			playPause(source);
+			break;
+		}
+		obs_source_release(source);
+		statusDue_ = true;
+	}
+
+	/* by the state at the press, as OBS's Play/Pause, and a clip that is still opening pauses too */
+	static void playPause(obs_source_t *source)
+	{
+		switch (obs_source_media_get_state(source)) {
+		case OBS_MEDIA_STATE_STOPPED:
+		case OBS_MEDIA_STATE_ENDED:
+			obs_source_media_restart(source);
+			break;
+		case OBS_MEDIA_STATE_PLAYING:
+		case OBS_MEDIA_STATE_OPENING:
+		case OBS_MEDIA_STATE_BUFFERING:
+			/* a pause while a load is pending is queued (R-UP-79) */
+			obs_source_media_play_pause(source, true);
+			break;
+		case OBS_MEDIA_STATE_PAUSED:
+		case OBS_MEDIA_STATE_NONE:
+			/* from None, Playlister's Play starts the list */
+			obs_source_media_play_pause(source, false);
+			break;
+		case OBS_MEDIA_STATE_ERROR:
+		default:
+			break;
+		}
+	}
+
+	/* Loop or Shuffle, as a change in Properties: only that setting, and the source's update runs */
+	void setOption(const char *name, bool on)
+	{
+		obs_source_t *source = strongSource();
+		if (!source)
+			return;
+		obs_data_t *data = obs_data_create();
+		obs_data_set_bool(data, name, on);
+		obs_source_update(source, data);
+		obs_data_release(data);
+		obs_source_release(source);
+		statusDue_ = true;
+	}
+
+	void openProperties()
+	{
+		obs_source_t *source = strongSource();
+		if (!source)
+			return;
+		obs_frontend_open_source_properties(source);
+		obs_source_release(source);
+		statusDue_ = true;
+	}
+
+	/* R-UX-24's page in the web browser; it works with no source chosen */
+	void openHelp()
+	{
+		char url[512];
+		pl_help_page_url(obs_get_locale(), PL_HELP_PAGE, url, sizeof(url));
+		obs_log(LOG_INFO, "Help: opening %s", url);
+		if (pl_help_open(url, dock_help_waited, nullptr) != PL_HELP_OPEN_FAILED)
+			return;
+		obs_log(LOG_WARNING, "Help: no web browser opened; the help is at %s", url);
+		struct dstr notice = {};
+		const char *values[] = {url};
+		pl_text_cat(&notice, pl_text("HelpNoBrowser", "No web browser opened. The help is at %1"), values, 1);
+		view_->showNotice(QString::fromUtf8(notice.array ? notice.array : url));
+		dstr_free(&notice);
 	}
 
 	/* The scene collection's Playlisters by name; the picker is rebuilt only when they changed */
@@ -169,6 +391,14 @@ private:
 	int ticks_ = 0;
 	bool fresh_ = true;
 	bool enumerateNow_ = true;
+	/* the status block: read at the next reading, the list revision and the time of the last read */
+	bool statusDue_ = true;
+	long statusRevision_ = -1;
+	QElapsedTimer statusClock_;
+	bool lastActive_ = false;
+	QString lastPlaying_;
+	QString lastNext_;
+	bool lastDecided_ = true;
 };
 
 /* What teardown needs once the view, and with it the controller, may be gone */

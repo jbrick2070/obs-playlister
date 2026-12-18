@@ -180,6 +180,12 @@ Hotkeys: OBS **Settings > Hotkeys**, under this source's name. They work only wh
 - A press while the source is not shown does nothing and leaves a line in the OBS log. The buttons of the source
   toolbar and a controller work on a hidden source too.
 
+## Playlist panel
+
+Open it from OBS's **Docks** menu: **Docks → Playlister**. The picker at its top chooses which Playlister it shows.
+It shows what plays, what comes next and the time. Its buttons work like the source's own: Previous, Play/Pause,
+Next, Restart, Stop, Loop, Shuffle, plus Properties and Help.
+
 ## Languages
 
 Playlister follows the language OBS runs in (**Settings > General > Language**; OBS needs a restart to change it).

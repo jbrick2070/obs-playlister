@@ -13,3 +13,36 @@ Branch `release/1.9.0` cut from origin/main `ab3db09` (first parent `946a6f1`), 
 The check on the untouched branch: configure, the build (no compiler warnings), ctest (52 of 52 passed, no dock tests
 yet) and the install passed. Its format step failed only on Sprint 1's new files, which I had started writing while it
 ran (it scans untracked files); nothing of the untouched tree fails.
+
+## Round 1: Sprints 1 and 2
+
+Base `ab3db09`. Commits (`git log --oneline ab3db09..HEAD`):
+- `ed45412` Sprint 1: The source tells the dock what it has
+- `74782f5` Sprint 2: A Playlister panel in OBS's Docks menu
+
+QA (`reviews/qa-sprint-1.md`, `qa-sprint-2.md`): Sprint 1 had one real fault, a 122-column comment in
+`dock-model.c` (clang-format's ReflowComments is off, so the format step missed it); I rewrapped it and ran the check
+again. Sprint 2: no faults.
+
+The check: Sprint 1 passed (53 tests), passed again after the QA fix; Sprint 2 passed first time (55 tests, with
+test-dock-model and test-dock-view). Sprint 2's check is the round's check.
+
+CI: https://github.com/jbrick2070/obs-playlister/actions/runs/50332052709 at `74782f5`, green: Windows success,
+macOS success, Ubuntu 24.04 success, Runtime harness in OBS on Ubuntu success, Arch Linux success.
+
+Harness (Ubuntu job), the new checks, all PASS; summary `154 passed, 0 failed`; `Number of memory leaks: 0`:
+- play_item with an item that is not there answers stale and plays nothing
+- play_item with a folder row's own identity answers stale and plays nothing
+- apply_waiting reports the one waiting change (1)
+- apply_waiting reports none when nothing waits (0)
+- play_item plays an item by its identity (true false)
+- the item play_item named plays (step "play item by identity")
+
+Pictures:
+- `screens/dock-sources.png`: the frame, the gold title in the top bar ("WEITER CLIPS") and the picker.
+- `screens/dock-empty.png`: the frame and "Add a Playlister under Sources first."
+
+Found later, in Sprint 3: the panel's style sheet was never applied in Sprint 2. In the view's constructor
+`setStyleSheet(styleSheet())` called `QWidget::styleSheet()` (empty), not the file's helper of the same name, so the
+picker and the later pills drew in the system style; Sprint 2's pictures show that native picker. Sprint 3 renames the
+helper `panelStyleSheet()`.

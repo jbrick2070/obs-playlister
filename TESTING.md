@@ -519,6 +519,11 @@ test opens the panel in a live OBS: these items do, on Windows, macOS and Linux.
 | D.2 | With no Playlister in the scene collection, open the panel | "Add a Playlister under Sources first."; add one: the picker shows it within a second | Pending |
 | D.3 | Add two Playlisters, choose the second in the picker; close and start OBS again | the panel shows the second again; switch to another scene collection and back: each keeps its own choice | Pending |
 | D.4 | Dock the panel into OBS's window, then make it float again; restart OBS | it stays where it was put, docked or floating | Pending |
+| D.5 | Play a list; watch the panel | state, time, gold bar, Now playing and Next match OBS's own media controls and Properties | Pending |
+| D.6 | Press each pill: Previous, Play/Pause, Next, Restart, Stop | each does what OBS's own media controls do (Play/Pause also pauses a clip that is still opening), and the panel follows within half a second | Pending |
+| D.7 | Press Loop and Shuffle in the panel; open Properties | the checkboxes there changed the same way; with Shuffle on, Next in the panel says what Properties' Next says | Pending |
+| D.8 | Press Properties, then Help | Properties of the chosen source opens; Help opens Playlister's help page in OBS's language | Pending |
+| D.9 | Set OBS to Turkish, then German, then Japanese; open the panel | Turkish keeps its normal case; German is in capitals; no button text is cut in either | Pending |
 
 ## Known residual risks
 
