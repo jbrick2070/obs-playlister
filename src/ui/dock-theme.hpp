@@ -46,6 +46,8 @@ constexpr int kElbowInner = 10;
 constexpr int kGap = 4;
 constexpr int kPillRadius = 11;
 constexpr int kPillPadX = 12;
+/* a pill's border, transparent until it has keyboard focus: the room for its text is the same either way */
+constexpr int kPillBorder = 1;
 
 /* A condensed face where the system has one, else the default family */
 inline QFont dockFont(int pointSize, bool bold)

@@ -31,8 +31,8 @@ by hand on Windows, with the command above, before every release:
 
 ### After publishing a release
 
-- After publishing 1.9.0: set pkgver=1.9.0 and the sha256 in packaging/arch/PKGBUILD (the sha256 of the GitHub
-  archive of tag 1.9.0), in a commit of its own. The PKGBUILD downloads the tag's archive, so this cannot be done before.
+- After publishing 1.9.0: set pkgver=1.9.0, add `qt6-base` to depends and `checkdepends=('ttf-dejavu')`, and the
+  sha256 in packaging/arch/PKGBUILD (the sha256 of the GitHub archive of tag 1.9.0), in a commit of its own. The PKGBUILD downloads the tag's archive, so this cannot be done before.
 
 ## Runtime harness (automated, needs OBS)
 
@@ -525,9 +525,10 @@ test opens the panel in a live OBS: these items do, on Windows, macOS and Linux.
 | D.8 | Press Properties, then Help | Properties of the chosen source opens; Help opens Playlister's help page in OBS's language | Pending |
 | D.9 | Set OBS to Turkish, then German, then Japanese; open the panel | Turkish keeps its normal case; German is in capitals; no button text is cut in either | Pending |
 | D.10 | A list of a folder with 20 files; double-click the 5th | it plays; the purple bar moves to it; a single click alone plays nothing | Pending |
-| D.11 | Type part of a name in the find box; turn Follow off and scroll away; turn it on | the list narrows; Follow brings the playing line back into view at the next item | Pending |
-| D.12 | Make one file fail (rename it while it is listed) and add a new file to a folder with Freeze the list during playback on | the failed line is red; Apply waiting changes appears; pressing it adds the file and says so | Pending |
+| D.11 | Type part of a name in the find box; turn Follow off and scroll away; turn it on | the list narrows; turning Follow on brings the playing line back into view at once | Pending |
+| D.12 | Make one file fail (rename it while it is listed) and add a new file to a folder with Freeze the list during playback on | the failed line is red; Apply changes appears; pressing it adds the file and says so | Pending |
 | D.13 | A folder of 20000 files | the panel opens it in under 2 seconds and OBS's video does not stutter when an item changes | Pending |
+| D.14 | Copy a large video into a listed folder and, while it is still being copied (its line is dim, "waiting"), double-click its line | it does not play; the panel says "That item cannot be played right now." for 10 seconds; once the copy ends, a double-click plays it | Pending |
 
 ## Known residual risks
 

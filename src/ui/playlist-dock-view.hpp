@@ -115,6 +115,7 @@ private:
 	struct Line {
 		QString place;
 		QString label;
+		QString find; /* what the find box searches: made once, not at every key */
 		QString identity;
 		size_t row = 0;
 		size_t item = 0;
@@ -139,6 +140,13 @@ public:
 	explicit DockLineDelegate(QObject *parent = nullptr);
 	void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override;
 	QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override;
+
+private:
+	/* made once: every painted line uses them */
+	QFont font_;
+	QFontMetrics metrics_;
+	QString failed_;
+	QString waiting_;
 };
 
 /* The Playlist dock's panel (R-DOCK): what a person sees and presses, with no OBS call in it. The controller
@@ -256,4 +264,7 @@ private:
 	QSortFilterProxyModel *proxy_;
 	DockMediaState mediaState_ = DockMediaState::None;
 	bool controlsEnabled_ = false;
+	/* what the state pill and the status were last styled for: a style sheet is set again only when it changes */
+	int styledState_ = -1;
+	int styledLevel_ = -1;
 };

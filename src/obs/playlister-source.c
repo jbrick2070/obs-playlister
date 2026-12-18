@@ -19,6 +19,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 
 #include "playlister-source.h"
 
+#include <stdlib.h>
 #include <time.h>
 
 #include "core/filter.h"
@@ -3092,9 +3093,16 @@ bool pl_dock_read_now(obs_source_t *source, bool with_status, struct pl_dock_now
 	return true;
 }
 
-/* One raw line of the Play item list, as add_media_to_selection adds it. The caller holds the list lock. */
-static void dock_add_line(const struct media_playlist_source *mps, struct pl_dock_list *list,
-			  const struct media_file_data *data)
+static int compare_keys(const void *a, const void *b)
+{
+	return strcmp(*(const char *const *)a, *(const char *const *)b);
+}
+
+/* One raw line of the Play item list, as add_media_to_selection adds it. failed: the keys of the marks item_failed
+ * counts, sorted, so a line's mark is found by a binary search, not by a scan of every mark. The caller holds the list
+ * lock. */
+static void dock_add_line(struct pl_dock_list *list, const struct media_file_data *data, const char **failed,
+			  size_t failed_count)
 {
 	struct pl_dock_raw_line *line = &list->lines[list->count++];
 	memset(line, 0, sizeof(*line));
@@ -3111,7 +3119,13 @@ static void dock_add_line(const struct media_playlist_source *mps, struct pl_doc
 	if (data->entry && data->entry->title)
 		line->title = bstrdup(data->entry->title);
 	line->location = bstrdup(data->path);
-	line->flags = (item_failed(mps, data) ? PL_DOCK_FAILED : 0u) | (item_pending(data) ? PL_DOCK_PENDING : 0u);
+	bool is_failed = false;
+	if (failed_count) {
+		char *key = failure_key(data);
+		is_failed = bsearch(&key, failed, failed_count, sizeof(*failed), compare_keys) != NULL;
+		bfree(key);
+	}
+	line->flags = (is_failed ? PL_DOCK_FAILED : 0u) | (item_pending(data) ? PL_DOCK_PENDING : 0u);
 }
 
 bool pl_dock_read_list(obs_source_t *source, struct pl_dock_list *list)
@@ -3132,19 +3146,30 @@ bool pl_dock_read_list(obs_source_t *source, struct pl_dock_list *list)
 			lines += row->folder_items.array[j].entry != NULL;
 	}
 	list->lines = lines ? bzalloc(sizeof(*list->lines) * lines) : NULL;
+	/* the marks find_failure counts: kept for good, or waiting to be tried again */
+	const char **failed = mps->failed.num ? bmalloc(sizeof(*failed) * mps->failed.num) : NULL;
+	size_t failed_count = 0;
+	for (size_t i = 0; i < mps->failed.num; i++) {
+		const struct failure_mark *mark = &mps->failed.array[i];
+		if (mark->for_good || mark->retry.waiting)
+			failed[failed_count++] = mark->key;
+	}
+	if (failed_count > 1)
+		qsort(failed, failed_count, sizeof(*failed), compare_keys);
 	for (size_t i = 0; i < mps->files.num; i++) {
 		const struct media_file_data *row = &mps->files.array[i];
 		if (!row->is_folder) {
-			dock_add_line(mps, list, row);
+			dock_add_line(list, row, failed, failed_count);
 			continue;
 		}
 		/* a folder row has no line of its own, and an item without an entry none either (R-UP-66) */
 		for (size_t j = 0; j < row->folder_items.num; j++) {
 			if (row->folder_items.array[j].entry)
-				dock_add_line(mps, list, &row->folder_items.array[j]);
+				dock_add_line(list, &row->folder_items.array[j], failed, failed_count);
 		}
 	}
 	pthread_mutex_unlock(&mps->mutex);
+	bfree((void *)failed);
 	return true;
 }
 

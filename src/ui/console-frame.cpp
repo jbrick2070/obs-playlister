@@ -18,6 +18,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 
 #include "ui/console-frame.hpp"
 
+#include <QEvent>
 #include <QFontMetrics>
 #include <QPaintEvent>
 #include <QPainter>
@@ -149,6 +150,18 @@ QSize ConsoleFrame::sizeHint() const
 void ConsoleFrame::placeBody()
 {
 	body_->setGeometry(bodyRect());
+}
+
+/* The body is placed by hand, so the frame has no layout: when the body's size hints change (the Apply pill, status
+ * lines, a notice), Qt posts the frame a layout request, and the frame's own hints, which add the bars to the body's,
+ * change with them */
+bool ConsoleFrame::event(QEvent *event)
+{
+	if (event->type() == QEvent::LayoutRequest) {
+		updateGeometry();
+		placeBody();
+	}
+	return QWidget::event(event);
 }
 
 void ConsoleFrame::resizeEvent(QResizeEvent *event)

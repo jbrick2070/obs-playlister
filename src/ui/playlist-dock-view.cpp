@@ -85,10 +85,10 @@ QString panelStyleSheet()
 			"QLineEdit { color: %1; background: %2; border: 1px solid %3; border-radius: %4px; padding: 2px %5px; }"
 			"QLineEdit:focus { border-color: %6; }"
 			"QListView { background: %9; border: 1px solid %2; border-radius: 4px; outline: none; }"
-			"QPushButton { border: none; border-radius: %4px; padding: 2px %5px; min-height: %8px; }")
+			"QPushButton { border: %10px solid transparent; border-radius: %4px; padding: 2px %5px; min-height: %8px; }")
 			.arg(pl_dock_theme::text.name(), track.name(), frame.name(), QString::number(kPillRadius),
 			     QString::number(kPillPadX), gold.name(), onColor.name(),
-			     QString::number(2 * kPillRadius - 4), background.name());
+			     QString::number(2 * kPillRadius - 4), background.name(), QString::number(kPillBorder));
 	sheet += pill.arg(QStringLiteral("gold"), gold.name(), onColor.name());
 	sheet += pill.arg(QStringLiteral("frame"), frame.name(), onColor.name());
 	sheet += pill.arg(QStringLiteral("deep"), deep.name(), onColor.name());
@@ -99,8 +99,8 @@ QString panelStyleSheet()
 	sheet += QStringLiteral("QPushButton:disabled, QPushButton[pill=\"toggle\"]:checked:disabled"
 				" { background: %1; color: %2; }")
 			 .arg(track.name(), dim.name());
-	sheet += QStringLiteral("QPushButton:focus { outline: none; border: 1px solid %1; }")
-			 .arg(pl_dock_theme::text.name());
+	sheet += QStringLiteral("QPushButton:focus { outline: none; border: %1px solid %2; }")
+			 .arg(QString::number(kPillBorder), pl_dock_theme::text.name());
 	return sheet;
 }
 
@@ -162,6 +162,9 @@ int DockPill::textWidth(qreal pointSize) const
 
 void DockPill::setPillText(const QString &words)
 {
+	/* the same words again (Play/Pause is set at every reading): no layout and no measuring */
+	if (words == text())
+		return;
 	setText(words);
 	updateGeometry();
 	refit();
@@ -170,12 +173,13 @@ void DockPill::setPillText(const QString &words)
 /* by the full size, and the room the text needs at its smallest */
 QSize DockPill::sizeHint() const
 {
-	return QSize(textWidth(kPillPoints) + 2 * kPillPadX, QPushButton::sizeHint().height());
+	return QSize(textWidth(kPillPoints) + 2 * (kPillPadX + kPillBorder), QPushButton::sizeHint().height());
 }
 
 QSize DockPill::minimumSizeHint() const
 {
-	return QSize(textWidth(kPillMinPoints) + 2 * kPillPadX, QPushButton::minimumSizeHint().height());
+	return QSize(textWidth(kPillMinPoints) + 2 * (kPillPadX + kPillBorder),
+		     QPushButton::minimumSizeHint().height());
 }
 
 void DockPill::resizeEvent(QResizeEvent *event)
@@ -186,7 +190,7 @@ void DockPill::resizeEvent(QResizeEvent *event)
 
 void DockPill::refit()
 {
-	const int room = width() - 2 * kPillPadX;
+	const int room = width() - 2 * (kPillPadX + kPillBorder);
 	qreal points = kPillPoints;
 	while (points > kPillMinPoints && textWidth(points) > room)
 		points -= 0.5;
@@ -223,7 +227,7 @@ QVariant DockListModel::data(const QModelIndex &index, int role) const
 	case FlagsRole:
 		return static_cast<uint>(line.flags);
 	case FindRole:
-		return line.place + QLatin1Char(' ') + line.label;
+		return line.find;
 	case PlayingRole:
 		return index.row() == playing_;
 	case NextRole:
@@ -242,6 +246,7 @@ void DockListModel::setLines(const struct pl_dock_line *lines, size_t count)
 		Line line;
 		line.place = QString::fromUtf8(lines[i].place ? lines[i].place : "");
 		line.label = QString::fromUtf8(lines[i].label ? lines[i].label : "");
+		line.find = line.place + QLatin1Char(' ') + line.label;
 		line.identity = QString::fromUtf8(lines[i].identity ? lines[i].identity : "");
 		line.row = lines[i].row;
 		line.item = lines[i].item;
@@ -306,7 +311,14 @@ int DockListModel::find(const QString &identity) const
 	return -1;
 }
 
-DockLineDelegate::DockLineDelegate(QObject *parent) : QStyledItemDelegate(parent) {}
+DockLineDelegate::DockLineDelegate(QObject *parent)
+	: QStyledItemDelegate(parent),
+	  font_(dockFont(9, false)),
+	  metrics_(font_),
+	  failed_(QString::fromUtf8(pl_text("Dock.Failed", "failed"))),
+	  waiting_(QString::fromUtf8(pl_text("Dock.Waiting", "waiting")))
+{
+}
 
 void DockLineDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const
 {
@@ -325,9 +337,8 @@ void DockLineDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
 	if (next)
 		painter->fillRect(QRect(rect.left(), rect.top(), kNextBar, rect.height()), gold);
 
-	const QFont font = dockFont(9, false);
-	const QFontMetrics metrics(font);
-	painter->setFont(font);
+	const QFontMetrics &metrics = metrics_;
+	painter->setFont(font_);
 	int x = rect.left() + kNextBar + kGap;
 	const int right = rect.right() - kGap;
 
@@ -340,10 +351,10 @@ void DockLineDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
 	QColor colour = playing ? onColor : lilac;
 	QString word;
 	if (flags & PL_DOCK_FAILED) {
-		word = QString::fromUtf8(pl_text("Dock.Failed", "failed"));
+		word = failed_;
 		colour = playing ? onColor : error;
 	} else if (flags & PL_DOCK_PENDING) {
-		word = QString::fromUtf8(pl_text("Dock.Waiting", "waiting"));
+		word = waiting_;
 		colour = playing ? onColor : dim;
 	}
 	const int wordWidth = word.isEmpty() ? 0 : metrics.horizontalAdvance(word) + 2 * kGap;
@@ -374,6 +385,9 @@ DockElidedLabel::DockElidedLabel(int maxLines, QWidget *parent) : QLabel(parent)
 
 void DockElidedLabel::setFullText(const QString &text)
 {
+	/* the same text again (Now and Next are set at every reading): no elision and no layout */
+	if (text == full_)
+		return;
 	full_ = text;
 	refit();
 	updateGeometry();
@@ -629,7 +643,8 @@ void PlaylistDockView::setPillText(QPushButton *pill, const QString &words)
 {
 	/* every pill is made by makePill */
 	static_cast<DockPill *>(pill)->setPillText(caps(words));
-	pill->setAccessibleName(words);
+	if (pill->accessibleName() != words)
+		pill->setAccessibleName(words);
 }
 
 QPushButton *PlaylistDockView::transportPill(DockTransport action) const
@@ -687,9 +702,13 @@ void PlaylistDockView::setMediaState(DockMediaState state, int64_t timeMs, int64
 {
 	mediaState_ = state;
 	state_->setText(caps(stateWord(state)));
-	state_->setStyleSheet(QStringLiteral("color: %1; background: %2; border-radius: %3px; padding: 1px %4px;")
-				      .arg(onColor.name(), stateColour(state).name(), QString::number(kPillRadius / 2),
-					   QString::number(kPillPadX / 2)));
+	if (styledState_ != static_cast<int>(state)) {
+		styledState_ = static_cast<int>(state);
+		state_->setStyleSheet(
+			QStringLiteral("color: %1; background: %2; border-radius: %3px; padding: 1px %4px;")
+				.arg(onColor.name(), stateColour(state).name(), QString::number(kPillRadius / 2),
+				     QString::number(kPillPadX / 2)));
+	}
 	char now[32];
 	pl_dock_time_format(timeMs, now, sizeof(now));
 	QString shown = QString::fromUtf8(now);
@@ -792,8 +811,11 @@ bool PlaylistDockView::eventFilter(QObject *watched, QEvent *event)
 
 void PlaylistDockView::setStatus(const QString &lines, enum pl_dock_level level)
 {
-	const QColor colour = level == PL_DOCK_ERROR ? error : level == PL_DOCK_WARNING ? gold : lilac;
-	status_->setStyleSheet(QStringLiteral("color: %1;").arg(colour.name()));
+	if (styledLevel_ != static_cast<int>(level)) {
+		styledLevel_ = static_cast<int>(level);
+		const QColor colour = level == PL_DOCK_ERROR ? error : level == PL_DOCK_WARNING ? gold : lilac;
+		status_->setStyleSheet(QStringLiteral("color: %1;").arg(colour.name()));
+	}
 	status_->setFullText(lines);
 	status_->setVisible(!lines.isEmpty());
 }

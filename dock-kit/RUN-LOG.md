@@ -117,3 +117,31 @@ only on a failure, so it has no time of its own here.
 Pictures:
 - `screens/dock-list.png`: the list under the find box and Follow: 2-1 on the purple bar (playing), 2-2 red with
   "failed", 2-3 dim with "waiting" and the gold mark at its left (next), the address row without user name or query.
+
+## Before the release: review fixes
+
+After the version commit (`ed4cb83`, its check passed, CI green), the owner asked for a review first, then a full
+QA by Claude Fable 5.2 of the whole branch (bugs, slop, optimizations): `reviews/qa-1.9.0-fable.md`. Its verdict: no
+fault that must stop the merge. One commit fixes, with the review's three notes and Sonnet's QA of them
+(`reviews/qa-sprint-4-fix-1.md`):
+- Bugs: the panel's minimum size now follows its body (the frame takes the layout request); a saved choice that names
+  no Playlister is not taken; a Loop or Shuffle press stays shown for 1 s, until the source has carried it out; a
+  double-click that plays nothing says why (two new keys, all 13 languages; TESTING D.14); a pill's focus border is
+  counted in the room for its text.
+- Docs: README names the find box, Follow, the marks and Apply changes; TESTING D.11 and D.12 say what the panel does;
+  "After publishing 1.9.0" names the Arch file's new depends. German and Russian "Idle" now say "Inaktiv" and
+  "Не активен".
+- Speed: the failure marks are found by a binary search when the list is read under the lock (was every mark for
+  every line); style sheets, Now, Next and the Play/Pause text are set again only when they change; the list's font,
+  metrics and words are made once; the find text once per line.
+- Tests: the list read again keeps the selected line.
+
+Sonnet's QA of all of it (`reviews/qa-sprint-4-fix-2.md`) found one fault, which the new choose() guard brought:
+a source that is no Playlister was never released (one reference leaked). Fixed: the reference is released on every
+path; QA again in `reviews/qa-sprint-4-fix-3.md`.
+
+Not done (logged, not needed for the release): one helper shared by `pl_dock_read_now` and `read_now_next`, and by
+`apply_waiting_proc` and the Properties button; the CMake options that must be on; `DockPill *` member types;
+unused model roles; `pl_dock_line_find` used only by its test; harness steps for `media_next` after `play_item` and
+for the proc alone releasing held changes; literal strings in `test_lines`; bumping the revision on `mps_update` only
+when the rows changed.

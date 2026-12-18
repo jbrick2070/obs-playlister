@@ -32,6 +32,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include <QTimer>
 
 #include <algorithm>
+#include <cstring>
 
 #include "core/text.h"
 #include "obs/dock-feed.h"
@@ -53,6 +54,9 @@ constexpr int kNowEvery = 2;
 constexpr qint64 kStatusAtLeastMs = 10000;
 /* the list at most this often, and only when its revision changed (starting value) */
 constexpr qint64 kListEveryMs = 500;
+/* a Loop or Shuffle press shows as pressed this long, whatever a reading says: the source carries the change out at
+ * its next video tick, and a reading before that still has the old value */
+constexpr qint64 kOptionHeldMs = 1000;
 
 using SourceChoice = PlaylistDockView::SourceChoice;
 
@@ -131,10 +135,10 @@ public:
 		releaseSource();
 		if (!uuid.isEmpty()) {
 			obs_source_t *source = obs_get_source_by_uuid(uuid.toUtf8().constData());
-			if (source) {
+			/* a saved choice may name a source that is no Playlister: the panel never drives one */
+			if (source && pl_dock_is_playlister(source))
 				weak_ = obs_source_get_weak_source(source);
-				obs_source_release(source);
-			}
+			obs_source_release(source); /* takes NULL too */
 		}
 		view_->setSources(sources_, chosen_);
 		forgetReadings();
@@ -230,7 +234,7 @@ private:
 		    (revision != listRevision_ && (!listClock_.isValid() || listClock_.elapsed() >= kListEveryMs)))
 			readList(source, revision);
 		if (names)
-			readNow(source);
+			readNow(source, revision);
 		obs_source_release(source);
 	}
 
@@ -252,10 +256,9 @@ private:
 		listClock_.start();
 	}
 
-	void readNow(obs_source_t *source)
+	void readNow(obs_source_t *source, long revision)
 	{
 		namesDue_ = false;
-		const long revision = pl_dock_list_revision(source);
 		const bool withStatus = statusDue_ || revision != statusRevision_ || !statusClock_.isValid() ||
 					statusClock_.elapsed() >= kStatusAtLeastMs;
 		struct pl_dock_now now = {};
@@ -267,6 +270,7 @@ private:
 			lastPlaying_ = playing;
 			lastNext_ = next;
 			lastDecided_ = now.next_decided;
+			holdOptions(now);
 			view_->setNow(now);
 			if (withStatus) {
 				/* read together with these names: it is current */
@@ -281,9 +285,29 @@ private:
 		pl_dock_now_free(&now);
 	}
 
+	/* a Loop or Shuffle press stays shown until the source has carried it out */
+	void holdOptions(struct pl_dock_now &now)
+	{
+		if (!optionClock_.isValid())
+			return;
+		if (optionClock_.elapsed() >= kOptionHeldMs) {
+			optionClock_.invalidate();
+			holdLoop_ = false;
+			holdShuffle_ = false;
+			return;
+		}
+		if (holdLoop_)
+			now.loop = heldLoop_;
+		if (holdShuffle_)
+			now.shuffle = heldShuffle_;
+	}
+
 	/* the next reading is a first one */
 	void forgetReadings()
 	{
+		optionClock_.invalidate();
+		holdLoop_ = false;
+		holdShuffle_ = false;
 		namesDue_ = true;
 		listDue_ = true;
 		listRevision_ = -1;
@@ -359,6 +383,14 @@ private:
 		obs_source_update(source, data);
 		obs_data_release(data);
 		obs_source_release(source);
+		if (strcmp(name, "loop") == 0) {
+			holdLoop_ = true;
+			heldLoop_ = on;
+		} else {
+			holdShuffle_ = true;
+			heldShuffle_ = on;
+		}
+		optionClock_.start();
 		statusDue_ = true;
 	}
 
@@ -372,7 +404,8 @@ private:
 		statusDue_ = true;
 	}
 
-	/* a double-click or Enter on a line: play_item; a stale answer reads the list again at the next tick */
+	/* a double-click or Enter on a line: play_item. What did not play says so: an item no longer listed (stale; the
+	 * list is read again at the next tick), or one that cannot play now (still being written, or nothing to load). */
 	void playItem(const QString &identity)
 	{
 		obs_source_t *source = strongSource();
@@ -382,10 +415,18 @@ private:
 		calldata_init(&cd);
 		calldata_set_string(&cd, "identity", identity.toUtf8().constData());
 		proc_handler_call(obs_source_get_proc_handler(source), "play_item", &cd);
-		if (calldata_bool(&cd, "stale"))
-			listDue_ = true;
+		const bool played = calldata_bool(&cd, "played");
+		const bool stale = calldata_bool(&cd, "stale");
 		calldata_free(&cd);
 		obs_source_release(source);
+		if (stale) {
+			listDue_ = true;
+			view_->showNotice(
+				QString::fromUtf8(pl_text("Dock.ItemGone", "That item is no longer in the list.")));
+		} else if (!played) {
+			view_->showNotice(QString::fromUtf8(
+				pl_text("Dock.ItemNotPlayed", "That item cannot be played right now.")));
+		}
 		namesDue_ = true;
 		statusDue_ = true;
 	}
@@ -474,6 +515,12 @@ private:
 	bool listDue_ = true;
 	long listRevision_ = -1;
 	QElapsedTimer listClock_;
+	/* a Loop or Shuffle press: which, its value, and when (kOptionHeldMs) */
+	bool holdLoop_ = false;
+	bool heldLoop_ = false;
+	bool holdShuffle_ = false;
+	bool heldShuffle_ = false;
+	QElapsedTimer optionClock_;
 };
 
 /* What teardown needs once the view, and with it the controller, may be gone */

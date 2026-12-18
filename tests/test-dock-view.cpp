@@ -379,7 +379,6 @@ void showNarrow(PlaylistDockView &view)
 	QApplication::processEvents();
 }
 
-/* no visible pill text is cut */
 /* every text that is cut, in every language, is reported before the test fails: one run shows them all */
 int g_cut = 0;
 
@@ -389,9 +388,10 @@ void checkPillsFit(const PlaylistDockView &view, const QString &file)
 		if (!pill->isVisible())
 			continue;
 		const int advance = pill->fontMetrics().horizontalAdvance(pill->text());
-		if (advance > pill->width() - 2 * kPillPadX) {
+		/* the room inside the padding and the border, focused or not */
+		if (advance > pill->width() - 2 * (kPillPadX + kPillBorder)) {
 			std::fprintf(stderr, "FAIL %s: \"%s\" needs %d px, the pill has %d\n", qPrintable(file),
-				     qPrintable(pill->text()), advance, pill->width() - 2 * kPillPadX);
+				     qPrintable(pill->text()), advance, pill->width() - 2 * (kPillPadX + kPillBorder));
 			g_cut++;
 		}
 	}
@@ -511,6 +511,13 @@ void testList()
 	REQUIRE(view.listProxy()->rowCount() == 1);
 	REQUIRE(placeAt(view, 0) == QStringLiteral("2-2"));
 	view.findBox()->clear();
+
+	/* the list read again keeps the selected line, by its identity */
+	view.listView()->setCurrentIndex(view.listProxy()->index(2, 0));
+	view.setLines(fixture.lines, fixture.count);
+	REQUIRE(view.listView()->currentIndex().data(DockListModel::IdentityRole).toString() ==
+		view.listModel()->index(2).data(DockListModel::IdentityRole).toString());
+	REQUIRE(view.listView()->currentIndex().row() == 2);
 
 	view.clearSource();
 	REQUIRE(view.listModel()->rowCount() == 0);
