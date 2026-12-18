@@ -43,6 +43,16 @@ using namespace pl_dock_theme;
 namespace {
 
 constexpr int kNoticeMs = 10000;
+/* a pill's text size, and the smallest it gets where the font is wider */
+constexpr qreal kPillPoints = 9;
+constexpr qreal kPillMinPoints = 6.5;
+
+QFont pillFont(qreal points)
+{
+	QFont font = dockFont(9, true);
+	font.setPointSizeF(points);
+	return font;
+}
 
 QString qtext(const char *translated)
 {
@@ -127,6 +137,50 @@ QLabel *caption(const QString &words)
 }
 
 } // namespace
+
+DockPill::DockPill(QWidget *parent) : QPushButton(parent)
+{
+	setFont(pillFont(kPillPoints));
+}
+
+int DockPill::textWidth(qreal pointSize) const
+{
+	return QFontMetrics(pillFont(pointSize)).horizontalAdvance(text());
+}
+
+void DockPill::setPillText(const QString &words)
+{
+	setText(words);
+	updateGeometry();
+	refit();
+}
+
+/* by the full size, and the room the text needs at its smallest */
+QSize DockPill::sizeHint() const
+{
+	return QSize(textWidth(kPillPoints) + 2 * kPillPadX, QPushButton::sizeHint().height());
+}
+
+QSize DockPill::minimumSizeHint() const
+{
+	return QSize(textWidth(kPillMinPoints) + 2 * kPillPadX, QPushButton::minimumSizeHint().height());
+}
+
+void DockPill::resizeEvent(QResizeEvent *event)
+{
+	QPushButton::resizeEvent(event);
+	refit();
+}
+
+void DockPill::refit()
+{
+	const int room = width() - 2 * kPillPadX;
+	qreal points = kPillPoints;
+	while (points > kPillMinPoints && textWidth(points) > room)
+		points -= 0.5;
+	if (font().pointSizeF() != points)
+		setFont(pillFont(points));
+}
 
 DockElidedLabel::DockElidedLabel(int maxLines, QWidget *parent) : QLabel(parent), maxLines_(maxLines < 1 ? 1 : maxLines)
 {
@@ -250,7 +304,7 @@ PlaylistDockView::PlaylistDockView(const QString &obsLocale, QWidget *parent)
 	previous_ = makePill(qtext(pl_text("Dock.Previous", "Previous")), qtext(pl_text("PlaylistPrev", "Previous")),
 			     "frame");
 	playPause_ = makePill(qtext(pl_text("Dock.Play", "Play")), qtext(pl_text("PlayPause", "Play/Pause")), "gold");
-	next_ = makePill(qtext(pl_text("PlaylistNext", "Next")), qtext(pl_text("PlaylistNext", "Next")), "frame");
+	next_ = makePill(qtext(pl_text("Dock.Next", "Next")), qtext(pl_text("PlaylistNext", "Next")), "frame");
 	restart_ = makePill(qtext(pl_text("Restart", "Restart")), qtext(pl_text("Restart", "Restart")), "deep");
 	stop_ = makePill(qtext(pl_text("Stop", "Stop")), qtext(pl_text("Stop", "Stop")), "deep");
 	loop_ = makePill(qtext(pl_text("Dock.Loop", "Loop")), qtext(pl_text("LoopPlaylist", "Loop playlist")),
@@ -328,9 +382,8 @@ QString PlaylistDockView::caps(const QString &words) const
 
 QPushButton *PlaylistDockView::makePill(const QString &words, const QString &tooltip, const char *role)
 {
-	auto *pill = new QPushButton;
+	auto *pill = new DockPill;
 	pill->setProperty("pill", QString::fromLatin1(role));
-	pill->setFont(dockFont(9, true));
 	pill->setToolTip(tooltip);
 	pill->setFocusPolicy(Qt::TabFocus);
 	setPillText(pill, words);
@@ -339,7 +392,8 @@ QPushButton *PlaylistDockView::makePill(const QString &words, const QString &too
 
 void PlaylistDockView::setPillText(QPushButton *pill, const QString &words)
 {
-	pill->setText(caps(words));
+	/* every pill is made by makePill */
+	static_cast<DockPill *>(pill)->setPillText(caps(words));
 	pill->setAccessibleName(words);
 }
 

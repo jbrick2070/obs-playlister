@@ -20,6 +20,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 
 #include <QLabel>
 #include <QList>
+#include <QPushButton>
 #include <QString>
 #include <QWidget>
 
@@ -55,6 +56,23 @@ private:
 	void refit();
 	QString full_;
 	int maxLines_;
+};
+
+/* A pill whose text keeps its size while it fits and gets smaller, down to 6.5 pt, where the system's font is wider
+ * (on Linux the panel falls back to DejaVu): its text is never cut, in any language (R-DOCK-8) */
+class DockPill : public QPushButton {
+public:
+	explicit DockPill(QWidget *parent = nullptr);
+	void setPillText(const QString &text);
+	QSize sizeHint() const override;
+	QSize minimumSizeHint() const override;
+
+protected:
+	void resizeEvent(QResizeEvent *event) override;
+
+private:
+	int textWidth(qreal pointSize) const;
+	void refit();
 };
 
 /* The Playlist dock's panel (R-DOCK): what a person sees and presses, with no OBS call in it. The controller

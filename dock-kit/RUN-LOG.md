@@ -46,3 +46,18 @@ Found later, in Sprint 3: the panel's style sheet was never applied in Sprint 2.
 `setStyleSheet(styleSheet())` called `QWidget::styleSheet()` (empty), not the file's helper of the same name, so the
 picker and the later pills drew in the system style; Sprint 2's pictures show that native picker. Sprint 3 renames the
 helper `panelStyleSheet()`.
+
+## Round 2 (Sprint 3), as it went
+
+Differences from the card, logged as they happened (the round's full entry follows after its CI):
+- Pill texts that did not fit, per the card's "If something doesn't fit": the fit test measured Russian
+  "ПРЕДЫДУЩИЙ" at 71 px in a 64 px pill on Windows, so the Previous pill reads its own `Dock.Previous` (Russian
+  "Назад"; `PlaylistPrev` stays its tooltip).
+- CI run 50334647964 was red on Ubuntu and Arch: Spanish "REPRODUCIR" needed 79 px in a 69 px pill. Linux has no
+  Bahnschrift and falls back to DejaVu, about a fifth wider. Rather than trim one language per CI run, each pill now
+  shrinks its font, from 9 pt down to 6.5 pt at most, until its text fits (`DockPill`), and the fit test lists every
+  cut text in every language before it fails. Measured locally with DejaVu Sans Bold from WSL Ubuntu (a test-only
+  swap, not committed), Italian and Russian Previous and Next still did not fit: the Next pill reads its own
+  `Dock.Next` (Italian "Avanti", Russian "Далее"; `PlaylistNext` stays its tooltip) and Italian `Dock.Previous` is
+  "Indietro".
+- The UI test runs on Fusion, as OBS 33 does (`OBSProxyStyle("Fusion")`).

@@ -372,7 +372,10 @@ void showNarrow(PlaylistDockView &view)
 }
 
 /* no visible pill text is cut */
-void requirePillsFit(const PlaylistDockView &view, const QString &file)
+/* every text that is cut, in every language, is reported before the test fails: one run shows them all */
+int g_cut = 0;
+
+void checkPillsFit(const PlaylistDockView &view, const QString &file)
 {
 	for (QPushButton *pill : view.pills()) {
 		if (!pill->isVisible())
@@ -381,7 +384,7 @@ void requirePillsFit(const PlaylistDockView &view, const QString &file)
 		if (advance > pill->width() - 2 * kPillPadX) {
 			std::fprintf(stderr, "FAIL %s: \"%s\" needs %d px, the pill has %d\n", qPrintable(file),
 				     qPrintable(pill->text()), advance, pill->width() - 2 * kPillPadX);
-			std::exit(1);
+			g_cut++;
 		}
 	}
 }
@@ -400,22 +403,27 @@ void testFit()
 		if (view.minimumSizeHint().width() > 320) {
 			std::fprintf(stderr, "FAIL %s: the panel needs %d px\n", qPrintable(name),
 				     view.minimumSizeHint().width());
-			std::exit(1);
+			g_cut++;
 		}
-		requirePillsFit(view, name);
+		checkPillsFit(view, name);
 		/* the no-browser notice, with its address as one long word, does not widen the panel */
 		view.showNotice(QStringLiteral(
 			"No web browser opened. The help is at "
 			"https://jbrick2070.github.io/streamdeck-fadester/help/playlister.html?lang=ru"));
 		QApplication::processEvents();
 		REQUIRE(view.noticeLabel()->isVisible());
-		REQUIRE(view.minimumSizeHint().width() <= 320);
+		if (view.minimumSizeHint().width() > 320) {
+			std::fprintf(stderr, "FAIL %s: with the notice the panel needs %d px\n", qPrintable(name),
+				     view.minimumSizeHint().width());
+			g_cut++;
+		}
 		view.setMediaState(DockMediaState::Paused, 83000, 296000);
 		QApplication::processEvents();
-		requirePillsFit(view, name);
-		std::printf("  %s fits\n", qPrintable(name));
+		checkPillsFit(view, name);
+		std::printf("  %s measured\n", qPrintable(name));
 	}
 	pl_text_set_lookup(nullptr);
+	REQUIRE(g_cut == 0);
 }
 
 /* (f) the Play/Pause pill is gold while it plays; the pictures */
