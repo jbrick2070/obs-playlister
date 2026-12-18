@@ -42,3 +42,6 @@
 
 # Exclude CMake build number cache
 /cmake/.CMakeBuildNumber
+
+# The update-check kit (plan, run log, reviews)
+!/update-kit
