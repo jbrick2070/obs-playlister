@@ -1,0 +1,169 @@
+diff --git a/docs/help-src/locales/de.json b/docs/help-src/locales/de.json
+index 122a717..81c4661 100644
+--- a/docs/help-src/locales/de.json
++++ b/docs/help-src/locales/de.json
+@@ -512,7 +512,7 @@
+         },
+         "transport": {
+           "title": "Wählen, was läuft",
+-          "text": "Wählen Sie ein Element in der Liste **{{ui:plPlayItem}}** und klicken Sie auf **{{ui:plPlayNow}}**. Steht ein neues Element noch nicht in der Liste, klicken Sie auf **{{ui:plRefresh}}**. Solange die Quelle in **{{ui:obsSources}}** ausgewählt ist, wirken auch die Schaltflächen von OBS für Abspielen, Stopp, Zurück und Weiter unter dem Bild auf sie.",
++          "text": "Wählen Sie ein Element in der Liste **{{ui:plPlayItem}}** und klicken Sie auf **{{ui:plPlayNow}}**. Steht ein neues Element noch nicht in der Liste, klicken Sie auf **{{ui:plRefresh}}**. Solange die Quelle in **{{ui:obsSources}}** ausgewählt ist, wirken auch die Schaltflächen von OBS für Abspielen, Stopp, Zurück und Weiter unter dem Bild auf sie. Oder klicken Sie oben in der Menüleiste auf **{{ui:obsDocks}}** und dann auf **Playlister**: Dieses Panel zeigt, was gerade läuft und was als Nächstes kommt, mit denselben Schaltflächen.",
+           "callout": "{{ui:plPlayNow}}"
+         },
+         "hotkeys": {
+diff --git a/docs/help-src/locales/en.json b/docs/help-src/locales/en.json
+index 36387b3..6d8783c 100644
+--- a/docs/help-src/locales/en.json
++++ b/docs/help-src/locales/en.json
+@@ -512,7 +512,7 @@
+         },
+         "transport": {
+           "title": "Pick what plays",
+-          "text": "Choose an item in the **{{ui:plPlayItem}}** list and click **{{ui:plPlayNow}}**. If a new item is not in the list yet, click **{{ui:plRefresh}}**. While the source is selected in **{{ui:obsSources}}**, OBS's play, stop, previous and next buttons under the picture work on it too.",
++          "text": "Choose an item in the **{{ui:plPlayItem}}** list and click **{{ui:plPlayNow}}**. If a new item is not in the list yet, click **{{ui:plRefresh}}**. While the source is selected in **{{ui:obsSources}}**, OBS's play, stop, previous and next buttons under the picture work on it too. Or click **{{ui:obsDocks}}** in the menu bar at the top, then **Playlister**: that panel shows what plays and what comes next, with the same buttons.",
+           "callout": "{{ui:plPlayNow}}"
+         },
+         "hotkeys": {
+diff --git a/docs/help-src/locales/es.json b/docs/help-src/locales/es.json
+index 9884f43..e4647da 100644
+--- a/docs/help-src/locales/es.json
++++ b/docs/help-src/locales/es.json
+@@ -512,7 +512,7 @@
+         },
+         "transport": {
+           "title": "Elige qué se reproduce",
+-          "text": "Elige un elemento en la lista **{{ui:plPlayItem}}** y haz clic en **{{ui:plPlayNow}}**. Si un elemento nuevo aún no está en la lista, haz clic en **{{ui:plRefresh}}**. Mientras la fuente está seleccionada en **{{ui:obsSources}}**, los botones de OBS para reproducir, detener, anterior y siguiente, bajo la imagen, también actúan sobre ella.",
++          "text": "Elige un elemento en la lista **{{ui:plPlayItem}}** y haz clic en **{{ui:plPlayNow}}**. Si un elemento nuevo aún no está en la lista, haz clic en **{{ui:plRefresh}}**. Mientras la fuente está seleccionada en **{{ui:obsSources}}**, los botones de OBS para reproducir, detener, anterior y siguiente, bajo la imagen, también actúan sobre ella. O haz clic en **{{ui:obsDocks}}** en la barra de menús de arriba y luego en **Playlister**: ese panel muestra lo que se reproduce y lo que viene después, con los mismos botones.",
+           "callout": "{{ui:plPlayNow}}"
+         },
+         "hotkeys": {
+diff --git a/docs/help-src/locales/fr.json b/docs/help-src/locales/fr.json
+index 002c81a..e38c3e9 100644
+--- a/docs/help-src/locales/fr.json
++++ b/docs/help-src/locales/fr.json
+@@ -512,7 +512,7 @@
+         },
+         "transport": {
+           "title": "Choisir ce qui est lu",
+-          "text": "Choisissez un élément dans la liste **{{ui:plPlayItem}}** et cliquez sur **{{ui:plPlayNow}}**. Si un nouvel élément n'est pas encore dans la liste, cliquez sur **{{ui:plRefresh}}**. Tant que la source est sélectionnée dans **{{ui:obsSources}}**, les boutons d'OBS lecture, arrêt, précédent et suivant sous l'image agissent aussi sur elle.",
++          "text": "Choisissez un élément dans la liste **{{ui:plPlayItem}}** et cliquez sur **{{ui:plPlayNow}}**. Si un nouvel élément n'est pas encore dans la liste, cliquez sur **{{ui:plRefresh}}**. Tant que la source est sélectionnée dans **{{ui:obsSources}}**, les boutons d'OBS lecture, arrêt, précédent et suivant sous l'image agissent aussi sur elle. Ou cliquez sur **{{ui:obsDocks}}** dans la barre de menus en haut, puis sur **Playlister** : ce panneau montre ce qui est lu et ce qui vient ensuite, avec les mêmes boutons.",
+           "callout": "{{ui:plPlayNow}}"
+         },
+         "hotkeys": {
+diff --git a/docs/help-src/locales/it.json b/docs/help-src/locales/it.json
+index 388a55b..df91334 100644
+--- a/docs/help-src/locales/it.json
++++ b/docs/help-src/locales/it.json
+@@ -512,7 +512,7 @@
+         },
+         "transport": {
+           "title": "Scegli cosa suona",
+-          "text": "Scegli un elemento nell'elenco **{{ui:plPlayItem}}** e fai clic su **{{ui:plPlayNow}}**. Se un nuovo elemento non è ancora nell'elenco, fai clic su **{{ui:plRefresh}}**. Mentre la fonte è selezionata in **{{ui:obsSources}}**, anche i pulsanti di OBS riproduci, ferma, precedente e successivo sotto l'immagine agiscono su di essa.",
++          "text": "Scegli un elemento nell'elenco **{{ui:plPlayItem}}** e fai clic su **{{ui:plPlayNow}}**. Se un nuovo elemento non è ancora nell'elenco, fai clic su **{{ui:plRefresh}}**. Mentre la fonte è selezionata in **{{ui:obsSources}}**, anche i pulsanti di OBS riproduci, ferma, precedente e successivo sotto l'immagine agiscono su di essa. Oppure fai clic su **{{ui:obsDocks}}** nella barra dei menu in alto, poi su **Playlister**: quel pannello mostra cosa è in riproduzione e cosa viene dopo, con gli stessi pulsanti.",
+           "callout": "{{ui:plPlayNow}}"
+         },
+         "hotkeys": {
+diff --git a/docs/help-src/locales/ja.json b/docs/help-src/locales/ja.json
+index d9ad2ec..13967ad 100644
+--- a/docs/help-src/locales/ja.json
++++ b/docs/help-src/locales/ja.json
+@@ -512,7 +512,7 @@
+         },
+         "transport": {
+           "title": "再生するものを選ぶ",
+-          "text": "**{{ui:plPlayItem}}** の一覧で項目を選び、**{{ui:plPlayNow}}** をクリックします。新しい項目がまだ一覧にないときは **{{ui:plRefresh}}** をクリックします。ソースが **{{ui:obsSources}}** で選択されている間は、画面の下にある OBS の再生・停止・前へ・次へのボタンでも操作できます。",
++          "text": "**{{ui:plPlayItem}}** の一覧で項目を選び、**{{ui:plPlayNow}}** をクリックします。新しい項目がまだ一覧にないときは **{{ui:plRefresh}}** をクリックします。ソースが **{{ui:obsSources}}** で選択されている間は、画面の下にある OBS の再生・停止・前へ・次へのボタンでも操作できます。または、上部のメニューバーにある **{{ui:obsDocks}}** をクリックし、**Playlister** をクリックします。そのパネルには再生中の項目と次の項目が表示され、同じボタンで操作できます。",
+           "callout": "{{ui:plPlayNow}}"
+         },
+         "hotkeys": {
+diff --git a/docs/help-src/locales/ko.json b/docs/help-src/locales/ko.json
+index 37fbc95..14c017b 100644
+--- a/docs/help-src/locales/ko.json
++++ b/docs/help-src/locales/ko.json
+@@ -512,7 +512,7 @@
+         },
+         "transport": {
+           "title": "재생할 것 고르기",
+-          "text": "**{{ui:plPlayItem}}** 목록에서 항목을 고르고 **{{ui:plPlayNow}}**을 클릭하세요. 새 항목이 아직 목록에 없으면 **{{ui:plRefresh}}**을 클릭하세요. 소스가 **{{ui:obsSources}}**에서 선택되어 있는 동안에는 화면 아래의 OBS 재생, 정지, 이전, 다음 버튼으로도 조작할 수 있어요.",
++          "text": "**{{ui:plPlayItem}}** 목록에서 항목을 고르고 **{{ui:plPlayNow}}**을 클릭하세요. 새 항목이 아직 목록에 없으면 **{{ui:plRefresh}}**을 클릭하세요. 소스가 **{{ui:obsSources}}**에서 선택되어 있는 동안에는 화면 아래의 OBS 재생, 정지, 이전, 다음 버튼으로도 조작할 수 있어요. 또는 상단 메뉴 막대에서 **{{ui:obsDocks}}**을 클릭한 다음 **Playlister**를 클릭하세요. 그 패널에는 재생 중인 항목과 다음 항목이 표시되고, 같은 버튼으로 조작할 수 있어요.",
+           "callout": "{{ui:plPlayNow}}"
+         },
+         "hotkeys": {
+diff --git a/docs/help-src/locales/nl.json b/docs/help-src/locales/nl.json
+index 0e5535d..d412588 100644
+--- a/docs/help-src/locales/nl.json
++++ b/docs/help-src/locales/nl.json
+@@ -512,7 +512,7 @@
+         },
+         "transport": {
+           "title": "Kies wat er speelt",
+-          "text": "Kies een item in de lijst **{{ui:plPlayItem}}** en klik op **{{ui:plPlayNow}}**. Staat een nieuw item nog niet in de lijst, klik dan op **{{ui:plRefresh}}**. Zolang de bron geselecteerd is in **{{ui:obsSources}}**, werken ook de knoppen van OBS voor afspelen, stoppen, vorige en volgende onder het beeld erop.",
++          "text": "Kies een item in de lijst **{{ui:plPlayItem}}** en klik op **{{ui:plPlayNow}}**. Staat een nieuw item nog niet in de lijst, klik dan op **{{ui:plRefresh}}**. Zolang de bron geselecteerd is in **{{ui:obsSources}}**, werken ook de knoppen van OBS voor afspelen, stoppen, vorige en volgende onder het beeld erop. Of klik in de menubalk bovenaan op **{{ui:obsDocks}}** en dan op **Playlister**: dat paneel toont wat er speelt en wat er hierna komt, met dezelfde knoppen.",
+           "callout": "{{ui:plPlayNow}}"
+         },
+         "hotkeys": {
+diff --git a/docs/help-src/locales/pt-BR.json b/docs/help-src/locales/pt-BR.json
+index d7fc5de..9622589 100644
+--- a/docs/help-src/locales/pt-BR.json
++++ b/docs/help-src/locales/pt-BR.json
+@@ -512,7 +512,7 @@
+         },
+         "transport": {
+           "title": "Escolha o que toca",
+-          "text": "Escolha um item na lista **{{ui:plPlayItem}}** e clique em **{{ui:plPlayNow}}**. Se um item novo ainda não estiver na lista, clique em **{{ui:plRefresh}}**. Enquanto a fonte está selecionada em **{{ui:obsSources}}**, os botões do OBS de reproduzir, parar, anterior e próximo, sob a imagem, também agem sobre ela.",
++          "text": "Escolha um item na lista **{{ui:plPlayItem}}** e clique em **{{ui:plPlayNow}}**. Se um item novo ainda não estiver na lista, clique em **{{ui:plRefresh}}**. Enquanto a fonte está selecionada em **{{ui:obsSources}}**, os botões do OBS de reproduzir, parar, anterior e próximo, sob a imagem, também agem sobre ela. Ou clique em **{{ui:obsDocks}}** na barra de menus no alto e depois em **Playlister**: esse painel mostra o que está tocando e o que vem a seguir, com os mesmos botões.",
+           "callout": "{{ui:plPlayNow}}"
+         },
+         "hotkeys": {
+diff --git a/docs/help-src/locales/ru.json b/docs/help-src/locales/ru.json
+index 1a4a77b..2c40bce 100644
+--- a/docs/help-src/locales/ru.json
++++ b/docs/help-src/locales/ru.json
+@@ -512,7 +512,7 @@
+         },
+         "transport": {
+           "title": "Выберите, что играет",
+-          "text": "Выберите элемент в списке **{{ui:plPlayItem}}** и нажмите **{{ui:plPlayNow}}**. Если нового элемента ещё нет в списке, нажмите **{{ui:plRefresh}}**. Пока источник выбран в **{{ui:obsSources}}**, кнопки OBS «воспроизвести», «стоп», «предыдущий» и «следующий» под картинкой тоже управляют им.",
++          "text": "Выберите элемент в списке **{{ui:plPlayItem}}** и нажмите **{{ui:plPlayNow}}**. Если нового элемента ещё нет в списке, нажмите **{{ui:plRefresh}}**. Пока источник выбран в **{{ui:obsSources}}**, кнопки OBS «воспроизвести», «стоп», «предыдущий» и «следующий» под картинкой тоже управляют им. Или нажмите **{{ui:obsDocks}}** в строке меню вверху, затем **Playlister**: эта панель показывает, что играет и что будет дальше, с теми же кнопками.",
+           "callout": "{{ui:plPlayNow}}"
+         },
+         "hotkeys": {
+diff --git a/docs/help-src/locales/tr.json b/docs/help-src/locales/tr.json
+index 2df982d..f129e7b 100644
+--- a/docs/help-src/locales/tr.json
++++ b/docs/help-src/locales/tr.json
+@@ -512,7 +512,7 @@
+         },
+         "transport": {
+           "title": "Neyin oynatılacağını seçin",
+-          "text": "**{{ui:plPlayItem}}** listesinden bir öğe seçin ve **{{ui:plPlayNow}}** düğmesine tıklayın. Yeni bir öğe listede henüz yoksa **{{ui:plRefresh}}** düğmesine tıklayın. Kaynak **{{ui:obsSources}}** içinde seçiliyken, resmin altındaki OBS oynat, durdur, önceki ve sonraki düğmeleri de onu denetler.",
++          "text": "**{{ui:plPlayItem}}** listesinden bir öğe seçin ve **{{ui:plPlayNow}}** düğmesine tıklayın. Yeni bir öğe listede henüz yoksa **{{ui:plRefresh}}** düğmesine tıklayın. Kaynak **{{ui:obsSources}}** içinde seçiliyken, resmin altındaki OBS oynat, durdur, önceki ve sonraki düğmeleri de onu denetler. Ya da üstteki menü çubuğunda **{{ui:obsDocks}}** menüsüne, ardından **Playlister** öğesine tıklayın: bu panel, neyin oynadığını ve sırada ne olduğunu aynı düğmelerle gösterir.",
+           "callout": "{{ui:plPlayNow}}"
+         },
+         "hotkeys": {
+diff --git a/docs/help-src/locales/zh-CN.json b/docs/help-src/locales/zh-CN.json
+index c9065a9..23e6e19 100644
+--- a/docs/help-src/locales/zh-CN.json
++++ b/docs/help-src/locales/zh-CN.json
+@@ -512,7 +512,7 @@
+         },
+         "transport": {
+           "title": "选择要播放的内容",
+-          "text": "在 **{{ui:plPlayItem}}** 列表中选择一个项目，然后点击 **{{ui:plPlayNow}}**。如果新项目还不在列表中，请点击 **{{ui:plRefresh}}**。当该源在 **{{ui:obsSources}}** 中被选中时，画面下方 OBS 的播放、停止、上一个和下一个按钮也能控制它。",
++          "text": "在 **{{ui:plPlayItem}}** 列表中选择一个项目，然后点击 **{{ui:plPlayNow}}**。如果新项目还不在列表中，请点击 **{{ui:plRefresh}}**。当该源在 **{{ui:obsSources}}** 中被选中时，画面下方 OBS 的播放、停止、上一个和下一个按钮也能控制它。也可以点按顶部菜单栏的 **{{ui:obsDocks}}**，再点按 **Playlister**：该面板显示正在播放的项目和下一个项目，并带有相同的按钮。",
+           "callout": "{{ui:plPlayNow}}"
+         },
+         "hotkeys": {
+diff --git a/docs/help-src/locales/zh-TW.json b/docs/help-src/locales/zh-TW.json
+index 379c6a6..2971929 100644
+--- a/docs/help-src/locales/zh-TW.json
++++ b/docs/help-src/locales/zh-TW.json
+@@ -512,7 +512,7 @@
+         },
+         "transport": {
+           "title": "選擇要播放的內容",
+-          "text": "在 **{{ui:plPlayItem}}** 清單中選擇一個項目，然後按一下 **{{ui:plPlayNow}}**。如果新項目還不在清單中，請按一下 **{{ui:plRefresh}}**。當該來源在 **{{ui:obsSources}}** 中被選取時，畫面下方 OBS 的播放、停止、上一個和下一個按鈕也能控制它。",
++          "text": "在 **{{ui:plPlayItem}}** 清單中選擇一個項目，然後按一下 **{{ui:plPlayNow}}**。如果新項目還不在清單中，請按一下 **{{ui:plRefresh}}**。當該來源在 **{{ui:obsSources}}** 中被選取時，畫面下方 OBS 的播放、停止、上一個和下一個按鈕也能控制它。也可以按一下頂端選單列的 **{{ui:obsDocks}}**，再按一下 **Playlister**：該面板會顯示正在播放的項目和下一個項目，並提供相同的按鈕。",
+           "callout": "{{ui:plPlayNow}}"
+         },
+         "hotkeys": {
