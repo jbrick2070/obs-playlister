@@ -398,8 +398,8 @@ static void mark_failed(struct media_playlist_source *mps, const struct media_fi
 		mark->key = failure_key(item);
 	}
 	mark->ended = ended;
-	mark->for_good =
-		!pl_retry_worth_it(ended, pl_startup_is_slow(item->path, item->is_url, pl_path_on_network_drive));
+	mark->for_good = !pl_retry_worth_it(ended, item_is_still(item),
+					    pl_startup_is_slow(item->path, item->is_url, pl_path_on_network_drive));
 	if (!mark->for_good)
 		pl_retry_put_off(&mark->retry, (int64_t)(os_gettime_ns() / 1000000));
 }

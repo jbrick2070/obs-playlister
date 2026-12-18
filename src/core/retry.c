@@ -18,9 +18,9 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 
 #include "retry.h"
 
-bool pl_retry_worth_it(bool ended, bool over_network)
+bool pl_retry_worth_it(bool ended, bool still, bool over_network)
 {
-	return !ended || over_network;
+	return over_network || (!ended && !still);
 }
 
 int64_t pl_retry_wait_ms(unsigned int failures)

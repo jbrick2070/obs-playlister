@@ -30,11 +30,17 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 static void test_worth_it(void)
 {
 	/* too slow: wherever it comes from */
-	assert(pl_retry_worth_it(false, false));
-	assert(pl_retry_worth_it(false, true));
+	assert(pl_retry_worth_it(false, false, false));
+	assert(pl_retry_worth_it(false, false, true));
 	/* failed at once: the network may be down, but a local file is missing or broken */
-	assert(pl_retry_worth_it(true, true));
-	assert(!pl_retry_worth_it(true, false));
+	assert(pl_retry_worth_it(true, false, true));
+	assert(!pl_retry_worth_it(true, false, false));
+	/* a picture on this machine shows at once or never: too slow or ended, it is broken */
+	assert(!pl_retry_worth_it(false, true, false));
+	assert(!pl_retry_worth_it(true, true, false));
+	/* a picture over the network may come back */
+	assert(pl_retry_worth_it(false, true, true));
+	assert(pl_retry_worth_it(true, true, true));
 }
 
 static void test_wait_grows(void)

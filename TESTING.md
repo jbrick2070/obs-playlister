@@ -505,6 +505,7 @@ REQUIREMENTS R-UP-86 onward. Every item needs a live OBS and none has been run b
 | F.6 | An HDR video (HDR10 or HLG) in a Playlister and in a Media Source, side by side, both scaled down in the scene. First on an SDR canvas, then with **Settings**, **Advanced**, **Color Space** on Rec. 2100 (PQ) and **Color Format** on P010 | Both look the same, on either canvas. A cut from the HDR item to an SDR one shows no flash | Pending |
 | F.7 | A list with Loop on and two file rows on a network share. Take the share away (switch the NAS off or pull its cable) until Status says that both took too long to start or could not be played, then bring it back and wait 5 minutes without touching OBS | The list plays again by itself | Pending |
 | F.8 | A video, an mp3 and a second video in one list, with a colour source under the Playlister. Press Next through all three | The first picture goes as the mp3 starts; the second video comes in normally. Between two videos there is still no gap | Pending |
+| F.9 | A folder row on this computer with three pictures, one of them broken (a text file renamed to `.jpg`), and **Loop playlist** on. Let it run for 6 minutes | The broken picture is skipped once, after 5 s, with the log line `[obs-playlister] skipped, as it did not start playing within its startup window:` and its path; it is not tried again, and that line does not come back. The other two keep taking turns | Pending |
 
 ## Known residual risks
 
@@ -538,7 +539,7 @@ REQUIREMENTS R-UP-86 onward. Every item needs a live OBS and none has been run b
   same hand tests still pending; Playlister itself changed in its Arch package file and gained the Help button since
   1.5.1. The Help items H.1 to H.6 have not been run in OBS.
 - The version was set to 1.8.0 (2026-12-17, in step with Midi Fadester 1.8.0) for the fixes of the Fourth pass, with
-  the same hand tests still pending: F.1 to F.8 have not been run in OBS.
+  the same hand tests still pending: F.1 to F.9 have not been run in OBS.
 - Linux (R-LNX-7): a worker stuck in a call on a hung network share cannot be interrupted, so closing a source then
   waits for it; the plugin logs that it is waiting after 5 s.
 - macOS (R-MAC-3): as on Linux, a worker stuck in a call on an unreachable network volume cannot be interrupted, so
