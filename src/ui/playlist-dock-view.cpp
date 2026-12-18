@@ -23,11 +23,16 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHideEvent>
+#include <QKeyEvent>
+#include <QLineEdit>
+#include <QListView>
+#include <QPainter>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QShowEvent>
 #include <QSignalBlocker>
+#include <QSortFilterProxyModel>
 #include <QStringList>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -54,6 +59,10 @@ QFont pillFont(qreal points)
 	return font;
 }
 
+/* a line of the list (starting value) and the next line's mark */
+constexpr int kLineHeight = 22;
+constexpr int kNextBar = 6;
+
 QString qtext(const char *translated)
 {
 	return QString::fromUtf8(translated);
@@ -73,10 +82,13 @@ QString panelStyleSheet()
 			" selection-color: %7; }"
 			"QProgressBar { background: %2; border: none; border-radius: 3px; }"
 			"QProgressBar::chunk { background: %6; border-radius: 3px; }"
+			"QLineEdit { color: %1; background: %2; border: 1px solid %3; border-radius: %4px; padding: 2px %5px; }"
+			"QLineEdit:focus { border-color: %6; }"
+			"QListView { background: %9; border: 1px solid %2; border-radius: 4px; outline: none; }"
 			"QPushButton { border: none; border-radius: %4px; padding: 2px %5px; min-height: %8px; }")
 			.arg(pl_dock_theme::text.name(), track.name(), frame.name(), QString::number(kPillRadius),
 			     QString::number(kPillPadX), gold.name(), onColor.name(),
-			     QString::number(2 * kPillRadius - 4));
+			     QString::number(2 * kPillRadius - 4), background.name());
 	sheet += pill.arg(QStringLiteral("gold"), gold.name(), onColor.name());
 	sheet += pill.arg(QStringLiteral("frame"), frame.name(), onColor.name());
 	sheet += pill.arg(QStringLiteral("deep"), deep.name(), onColor.name());
@@ -182,6 +194,178 @@ void DockPill::refit()
 		setFont(pillFont(points));
 }
 
+DockListModel::DockListModel(QObject *parent) : QAbstractListModel(parent) {}
+
+int DockListModel::rowCount(const QModelIndex &parent) const
+{
+	return parent.isValid() ? 0 : static_cast<int>(lines_.size());
+}
+
+QVariant DockListModel::data(const QModelIndex &index, int role) const
+{
+	if (!index.isValid() || index.row() < 0 || index.row() >= lines_.size())
+		return QVariant();
+	const Line &line = lines_[index.row()];
+	switch (role) {
+	case Qt::DisplayRole:
+	case Qt::AccessibleTextRole:
+		return line.place + QStringLiteral("  ") + line.label;
+	case PlaceRole:
+		return line.place;
+	case LabelRole:
+		return line.label;
+	case IdentityRole:
+		return line.identity;
+	case RowRole:
+		return static_cast<qulonglong>(line.row);
+	case ItemRole:
+		return static_cast<qulonglong>(line.item);
+	case FlagsRole:
+		return static_cast<uint>(line.flags);
+	case FindRole:
+		return line.place + QLatin1Char(' ') + line.label;
+	case PlayingRole:
+		return index.row() == playing_;
+	case NextRole:
+		return index.row() == next_;
+	default:
+		return QVariant();
+	}
+}
+
+void DockListModel::setLines(const struct pl_dock_line *lines, size_t count)
+{
+	beginResetModel();
+	lines_.clear();
+	lines_.reserve(static_cast<qsizetype>(count));
+	for (size_t i = 0; i < count; i++) {
+		Line line;
+		line.place = QString::fromUtf8(lines[i].place ? lines[i].place : "");
+		line.label = QString::fromUtf8(lines[i].label ? lines[i].label : "");
+		line.identity = QString::fromUtf8(lines[i].identity ? lines[i].identity : "");
+		line.row = lines[i].row;
+		line.item = lines[i].item;
+		line.flags = lines[i].flags;
+		lines_.append(line);
+	}
+	playing_ = lineOf(playingRow_, playingItem_);
+	next_ = lineOf(nextRow_, nextItem_);
+	endResetModel();
+}
+
+int DockListModel::lineOf(size_t row, size_t item) const
+{
+	if (row == 0)
+		return -1;
+	for (qsizetype i = 0; i < lines_.size(); i++) {
+		if (lines_[i].row == row && lines_[i].item == item)
+			return static_cast<int>(i);
+	}
+	return -1;
+}
+
+void DockListModel::mark(int line)
+{
+	if (line < 0 || line >= lines_.size())
+		return;
+	const QModelIndex changed = index(line);
+	Q_EMIT dataChanged(changed, changed, {PlayingRole, NextRole});
+}
+
+bool DockListModel::setPositions(size_t playingRow, size_t playingItem, size_t nextRow, size_t nextItem)
+{
+	/* the lines are searched only when a position moved */
+	const int playing = playingRow == playingRow_ && playingItem == playingItem_ ? playing_
+										     : lineOf(playingRow, playingItem);
+	const int next = nextRow == nextRow_ && nextItem == nextItem_ ? next_ : lineOf(nextRow, nextItem);
+	playingRow_ = playingRow;
+	playingItem_ = playingItem;
+	nextRow_ = nextRow;
+	nextItem_ = nextItem;
+	const int oldPlaying = playing_;
+	const int oldNext = next_;
+	playing_ = playing;
+	next_ = next;
+	if (playing != oldPlaying) {
+		mark(oldPlaying);
+		mark(playing);
+	}
+	if (next != oldNext) {
+		mark(oldNext);
+		mark(next);
+	}
+	return playing != oldPlaying;
+}
+
+int DockListModel::find(const QString &identity) const
+{
+	for (qsizetype i = 0; i < lines_.size(); i++) {
+		if (lines_[i].identity == identity)
+			return static_cast<int>(i);
+	}
+	return -1;
+}
+
+DockLineDelegate::DockLineDelegate(QObject *parent) : QStyledItemDelegate(parent) {}
+
+void DockLineDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const
+{
+	const bool playing = index.data(DockListModel::PlayingRole).toBool();
+	const bool next = index.data(DockListModel::NextRole).toBool();
+	const uint flags = index.data(DockListModel::FlagsRole).toUInt();
+	const bool selected = option.state.testFlag(QStyle::State_Selected);
+	const QRect rect = option.rect;
+
+	painter->save();
+	painter->fillRect(rect, playing ? frame : selected ? track : background);
+	if (selected && playing) {
+		painter->setPen(pl_dock_theme::text);
+		painter->drawRect(rect.adjusted(0, 0, -1, -1));
+	}
+	if (next)
+		painter->fillRect(QRect(rect.left(), rect.top(), kNextBar, rect.height()), gold);
+
+	const QFont font = dockFont(9, false);
+	const QFontMetrics metrics(font);
+	painter->setFont(font);
+	int x = rect.left() + kNextBar + kGap;
+	const int right = rect.right() - kGap;
+
+	const QString place = index.data(DockListModel::PlaceRole).toString();
+	const int placeWidth = metrics.horizontalAdvance(place);
+	painter->setPen(playing ? onColor : gold);
+	painter->drawText(QRect(x, rect.top(), placeWidth, rect.height()), Qt::AlignLeft | Qt::AlignVCenter, place);
+	x += placeWidth + 2 * kGap;
+
+	QColor colour = playing ? onColor : lilac;
+	QString word;
+	if (flags & PL_DOCK_FAILED) {
+		word = QString::fromUtf8(pl_text("Dock.Failed", "failed"));
+		colour = playing ? onColor : error;
+	} else if (flags & PL_DOCK_PENDING) {
+		word = QString::fromUtf8(pl_text("Dock.Waiting", "waiting"));
+		colour = playing ? onColor : dim;
+	}
+	const int wordWidth = word.isEmpty() ? 0 : metrics.horizontalAdvance(word) + 2 * kGap;
+	const QString label = metrics.elidedText(index.data(DockListModel::LabelRole).toString(), Qt::ElideRight,
+						 std::max(0, right - x - wordWidth));
+	const int labelWidth = metrics.horizontalAdvance(label);
+	painter->setPen(colour);
+	painter->drawText(QRect(x, rect.top(), labelWidth, rect.height()), Qt::AlignLeft | Qt::AlignVCenter, label);
+	if (!word.isEmpty())
+		painter->drawText(QRect(x + labelWidth + 2 * kGap, rect.top(), wordWidth, rect.height()),
+				  Qt::AlignLeft | Qt::AlignVCenter, word);
+	painter->restore();
+}
+
+QSize DockLineDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const
+{
+	(void)option;
+	(void)index;
+	/* the width never holds the panel wide: the label is elided */
+	return QSize(1, kLineHeight);
+}
+
 DockElidedLabel::DockElidedLabel(int maxLines, QWidget *parent) : QLabel(parent), maxLines_(maxLines < 1 ? 1 : maxLines)
 {
 	setTextFormat(Qt::PlainText);
@@ -244,7 +428,11 @@ PlaylistDockView::PlaylistDockView(const QString &obsLocale, QWidget *parent)
 	  nextName_(new DockElidedLabel(1)),
 	  status_(new DockElidedLabel(3)),
 	  notice_(new QLabel),
-	  noticeTimer_(new QTimer(this))
+	  noticeTimer_(new QTimer(this)),
+	  find_(new QLineEdit),
+	  list_(new QListView),
+	  model_(new DockListModel(this)),
+	  proxy_(new QSortFilterProxyModel(this))
 {
 	setObjectName(QStringLiteral("plDockView"));
 	setStyleSheet(panelStyleSheet());
@@ -315,8 +503,44 @@ PlaylistDockView::PlaylistDockView(const QString &obsLocale, QWidget *parent)
 	help_ = makePill(qtext(pl_text("Help", "Help")),
 			 qtext(pl_text("Help.Tooltip", "Open Fadester Help about Playlister in your web browser")),
 			 "lilac");
+	follow_ = makePill(qtext(pl_text("Dock.Follow", "Follow")),
+			   qtext(pl_text("Dock.Follow.Tooltip", "Keep the playing item in view")), "toggle");
+	apply_ = makePill(
+		qtext(pl_text("Dock.Apply", "Apply changes")),
+		qtext(pl_text("ApplyWaitingChanges.Tooltip",
+			      "Applies the waiting changes from folders and playlists now, without stopping playback.")),
+		"gold");
 	loop_->setCheckable(true);
 	shuffle_->setCheckable(true);
+	follow_->setCheckable(true);
+	follow_->setChecked(true);
+	apply_->setVisible(false);
+
+	find_->setObjectName(QStringLiteral("plDockFind"));
+	find_->setFont(dockFont(10, false));
+	find_->setPlaceholderText(qtext(pl_text("Dock.Filter", "Find in the list")));
+	find_->setClearButtonEnabled(true);
+	auto *findRow = new QHBoxLayout;
+	findRow->setContentsMargins(0, 0, 0, 0);
+	findRow->setSpacing(kGap);
+	findRow->addWidget(find_, 1);
+	findRow->addWidget(follow_);
+
+	/* a model, not a QListWidget: a list may hold 100000 entries per playlist */
+	proxy_->setSourceModel(model_);
+	proxy_->setFilterRole(DockListModel::FindRole);
+	proxy_->setFilterCaseSensitivity(Qt::CaseInsensitive);
+	list_->setObjectName(QStringLiteral("plDockList"));
+	list_->setModel(proxy_);
+	list_->setItemDelegate(new DockLineDelegate(list_));
+	list_->setUniformItemSizes(true);
+	list_->setSelectionMode(QAbstractItemView::SingleSelection);
+	list_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+	list_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+	list_->setMinimumHeight(3 * kLineHeight);
+	list_->setToolTip(qtext(
+		pl_text("Dock.List.Tooltip", "Double-click an item, or select it and press Enter, to play it now.")));
+	list_->installEventFilter(this);
 
 	auto *grid = new QGridLayout;
 	grid->setContentsMargins(0, 0, 0, 0);
@@ -331,6 +555,7 @@ PlaylistDockView::PlaylistDockView(const QString &obsLocale, QWidget *parent)
 	grid->addWidget(stop_, 1, 3, 1, 3);
 	grid->addWidget(loop_, 2, 0, 1, 3);
 	grid->addWidget(shuffle_, 2, 3, 1, 3);
+	grid->addWidget(apply_, 3, 0, 1, 6);
 
 	auto *footer = new QHBoxLayout;
 	footer->setContentsMargins(0, 0, 0, 0);
@@ -349,7 +574,8 @@ PlaylistDockView::PlaylistDockView(const QString &obsLocale, QWidget *parent)
 	body->addWidget(nowName_);
 	body->addWidget(caption(caps(qtext(pl_text("NextFileName", "Next")))));
 	body->addWidget(nextName_);
-	body->addStretch(1);
+	body->addLayout(findRow);
+	body->addWidget(list_, 1);
 	body->addLayout(grid);
 	body->addWidget(status_);
 	body->addLayout(footer);
@@ -370,6 +596,15 @@ PlaylistDockView::PlaylistDockView(const QString &obsLocale, QWidget *parent)
 	connect(shuffle_, &QPushButton::toggled, this, [this](bool on) { Q_EMIT shuffleToggled(on); });
 	connect(properties_, &QPushButton::clicked, this, [this]() { Q_EMIT propertiesPressed(); });
 	connect(help_, &QPushButton::clicked, this, [this]() { Q_EMIT helpPressed(); });
+	connect(apply_, &QPushButton::clicked, this, [this]() { Q_EMIT applyWaitingPressed(); });
+	connect(follow_, &QPushButton::toggled, this, [this](bool on) {
+		if (on)
+			followPlaying();
+	});
+	connect(find_, &QLineEdit::textChanged, proxy_, &QSortFilterProxyModel::setFilterFixedString);
+	/* a double-click or Enter plays; a single click only selects (R-UX-19), and activated is not used: some Linux
+	 * styles fire it on a single click */
+	connect(list_, &QListView::doubleClicked, this, [this](const QModelIndex &index) { activate(index); });
 
 	setSources({}, {});
 	clearSource();
@@ -416,7 +651,7 @@ QPushButton *PlaylistDockView::transportPill(DockTransport action) const
 
 QList<QPushButton *> PlaylistDockView::pills() const
 {
-	return {previous_, playPause_, next_, restart_, stop_, loop_, shuffle_, properties_, help_};
+	return {previous_, playPause_, next_, restart_, stop_, loop_, shuffle_, follow_, apply_, properties_, help_};
 }
 
 void PlaylistDockView::setSources(const QList<SourceChoice> &sources, const QString &chosenUuid)
@@ -494,6 +729,65 @@ void PlaylistDockView::setNow(const struct pl_dock_now &now)
 	}
 	if (now.has_status)
 		setStatus(QString::fromUtf8(now.status ? now.status : ""), now.level);
+	setPositions(now.playing_row, now.playing_item, now.playing_evicted, now.next_row, now.next_item);
+	apply_->setVisible(now.waiting > 0);
+}
+
+void PlaylistDockView::setLines(const struct pl_dock_line *lines, size_t count)
+{
+	/* a reset loses the selection and the scroll position: both come back by identity */
+	const QString selected = list_->currentIndex().data(DockListModel::IdentityRole).toString();
+	const QString top = list_->indexAt(QPoint(0, 0)).data(DockListModel::IdentityRole).toString();
+	model_->setLines(lines, count);
+	if (!selected.isEmpty()) {
+		const QModelIndex shown = proxy_->mapFromSource(model_->index(model_->find(selected)));
+		if (shown.isValid())
+			list_->setCurrentIndex(shown);
+	}
+	if (!top.isEmpty()) {
+		const QModelIndex shown = proxy_->mapFromSource(model_->index(model_->find(top)));
+		if (shown.isValid())
+			list_->scrollTo(shown, QAbstractItemView::PositionAtTop);
+	}
+}
+
+void PlaylistDockView::setPositions(size_t playingRow, size_t playingItem, bool playingEvicted, size_t nextRow,
+				    size_t nextItem)
+{
+	const bool moved = model_->setPositions(playingEvicted ? 0 : playingRow, playingEvicted ? 0 : playingItem,
+						nextRow, nextItem);
+	if (moved)
+		followPlaying();
+}
+
+void PlaylistDockView::followPlaying()
+{
+	if (!follow_->isChecked() || model_->playingLine() < 0)
+		return;
+	const QModelIndex shown = proxy_->mapFromSource(model_->index(model_->playingLine()));
+	if (shown.isValid())
+		list_->scrollTo(shown, QAbstractItemView::EnsureVisible);
+}
+
+void PlaylistDockView::activate(const QModelIndex &index)
+{
+	const QString identity = index.data(DockListModel::IdentityRole).toString();
+	if (!identity.isEmpty())
+		Q_EMIT itemActivated(identity);
+}
+
+bool PlaylistDockView::eventFilter(QObject *watched, QEvent *event)
+{
+	if (watched == list_ && event->type() == QEvent::KeyPress) {
+		const auto *key = static_cast<QKeyEvent *>(event);
+		if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) {
+			/* one play per press: a held key repeats, and would start the item again and again */
+			if (!key->isAutoRepeat())
+				activate(list_->currentIndex());
+			return true;
+		}
+	}
+	return QWidget::eventFilter(watched, event);
 }
 
 void PlaylistDockView::setStatus(const QString &lines, enum pl_dock_level level)
@@ -518,6 +812,10 @@ void PlaylistDockView::clearSource()
 		loop_->setChecked(false);
 		shuffle_->setChecked(false);
 	}
+	model_->setPositions(0, 0, 0, 0);
+	model_->setLines(nullptr, 0);
+	find_->clear();
+	apply_->setVisible(false);
 	setControlsEnabled(false);
 }
 

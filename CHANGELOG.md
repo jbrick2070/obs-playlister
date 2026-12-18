@@ -10,7 +10,8 @@ version numbers are the ones in `buildspec.json`.
 
 - A Playlister panel in OBS's Docks menu, in the Fadester colours, that shows one Playlister of the scene collection,
   chosen in a picker at its top; the choice is kept with the scene collection. It shows now playing, next, time, the
-  play buttons, Loop, Shuffle, Properties and Help.
+  play buttons, Loop, Shuffle, Properties and Help, and the whole list, find, Follow, double-click to play, Apply
+  waiting changes.
 - Two procs on each source for controllers and scripts: `play_item` plays an item by its identity, and
   `apply_waiting` applies the changes a frozen list keeps and says how many waited (docs/CONTROLLERS.md).
 

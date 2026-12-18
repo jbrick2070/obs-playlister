@@ -61,3 +61,32 @@ Differences from the card, logged as they happened (the round's full entry follo
   `Dock.Next` (Italian "Avanti", Russian "Далее"; `PlaylistNext` stays its tooltip) and Italian `Dock.Previous` is
   "Indietro".
 - The UI test runs on Fusion, as OBS 33 does (`OBSProxyStyle("Fusion")`).
+
+## Round 2: Sprint 3
+
+Base `74782f5`. Commits (`git log --oneline 74782f5..f40f296`):
+- `e76867f` Sprint 3: What plays, what comes next, and the buttons
+- `f40f296` Sprint 3: fix pill texts cut on Linux fonts
+
+QA (`reviews/qa-sprint-3.md`, `qa-sprint-3-fix-1.md`): Sprint 3 found three points. Fixed: the no-browser notice
+could hold the panel wider than 320 px (a long address in a word-wrapped label); it now has an ignored width and the
+fit test shows it. Kept: `Dock.Previous`, the card's own fallback (measured, see above). The pictures are logged here.
+The fix's QA found no code fault; its one note, logging the new texts, is done above.
+
+The check: Sprint 3 failed first on clang-format only (build and 55 tests passed), then passed; after the QA fix it
+passed again. The fix commit's check passed (55 tests) and is the round's check.
+
+CI:
+- https://github.com/jbrick2070/obs-playlister/actions/runs/50334647964 at `e76867f`: red. Ubuntu 24.04 and Arch
+  Linux failed test-dock-view (Spanish "REPRODUCIR" needs 79 px, the pill has 69); Windows, macOS and the Runtime
+  harness succeeded.
+- https://github.com/jbrick2070/obs-playlister/actions/runs/50337083583 at `f40f296`, green: Windows success, macOS
+  success, Ubuntu 24.04 success, Runtime harness in OBS on Ubuntu success, Arch Linux success.
+
+Harness (Ubuntu job): no new checks this round; summary `154 passed, 0 failed`; `Number of memory leaks: 0`.
+
+Pictures:
+- `screens/dock-now.png`: state pill PLAYING, time 1:23 / 4:56, the gold bar, Now playing and Next, gold PAUSE and
+  LOOP, purple transport pills, PROPERTIES and HELP in lilac, the status line.
+- `screens/dock-now-de.png`: the same in German, in capitals; no pill text cut.
+- `screens/dock-sources.png` and `dock-empty.png` are drawn again, now with the panel's style sheet.

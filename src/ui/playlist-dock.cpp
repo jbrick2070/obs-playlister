@@ -51,6 +51,8 @@ constexpr int kEnumerateEvery = 4;
 constexpr int kNowEvery = 2;
 /* the status block at least this often while shown */
 constexpr qint64 kStatusAtLeastMs = 10000;
+/* the list at most this often, and only when its revision changed (starting value) */
+constexpr qint64 kListEveryMs = 500;
 
 using SourceChoice = PlaylistDockView::SourceChoice;
 
@@ -114,6 +116,9 @@ public:
 		connect(view_, &PlaylistDockView::shuffleToggled, this, [this](bool on) { setOption("shuffle", on); });
 		connect(view_, &PlaylistDockView::propertiesPressed, this, [this]() { openProperties(); });
 		connect(view_, &PlaylistDockView::helpPressed, this, [this]() { openHelp(); });
+		connect(view_, &PlaylistDockView::itemActivated, this,
+			[this](const QString &identity) { playItem(identity); });
+		connect(view_, &PlaylistDockView::applyWaitingPressed, this, [this]() { applyWaiting(); });
 		view_->clearSource();
 	}
 
@@ -133,10 +138,11 @@ public:
 		}
 		view_->setSources(sources_, chosen_);
 		forgetReadings();
+		/* nothing of the source before stays shown, its list least of all: a double-click there would name an item of
+		 * another source; the next tick reads the new one */
+		view_->clearSource();
 		if (weak_)
 			view_->setControlsEnabled(true);
-		else
-			view_->clearSource();
 	}
 
 	QString chosen() const { return chosen_; }
@@ -186,7 +192,7 @@ private:
 			enumerate();
 		fresh_ = false;
 		enumerateNow_ = false;
-		read(fresh || ticks_ % kNowEvery == 0);
+		read(fresh || namesDue_ || ticks_ % kNowEvery == 0);
 	}
 
 	/* A strong reference to the chosen source for this tick or press; a source that is gone clears the choice */
@@ -219,13 +225,36 @@ private:
 			lastActive_ = active;
 			statusDue_ = true;
 		}
+		const long revision = pl_dock_list_revision(source);
+		if (listDue_ ||
+		    (revision != listRevision_ && (!listClock_.isValid() || listClock_.elapsed() >= kListEveryMs)))
+			readList(source, revision);
 		if (names)
 			readNow(source);
 		obs_source_release(source);
 	}
 
+	/* The whole list, as Properties' Play item list has it; revision was read before it, so a change during the
+	 * read brings another read */
+	void readList(obs_source_t *source, long revision)
+	{
+		struct pl_dock_list raw = {};
+		if (pl_dock_read_list(source, &raw)) {
+			struct pl_dock_line *lines = nullptr;
+			size_t count = 0;
+			if (pl_dock_lines_build(&raw, &lines, &count))
+				view_->setLines(lines, count);
+			pl_dock_lines_free(lines, count);
+		}
+		pl_dock_list_free(&raw);
+		listRevision_ = revision;
+		listDue_ = false;
+		listClock_.start();
+	}
+
 	void readNow(obs_source_t *source)
 	{
+		namesDue_ = false;
 		const long revision = pl_dock_list_revision(source);
 		const bool withStatus = statusDue_ || revision != statusRevision_ || !statusClock_.isValid() ||
 					statusClock_.elapsed() >= kStatusAtLeastMs;
@@ -255,6 +284,10 @@ private:
 	/* the next reading is a first one */
 	void forgetReadings()
 	{
+		namesDue_ = true;
+		listDue_ = true;
+		listRevision_ = -1;
+		listClock_.invalidate();
 		statusDue_ = true;
 		statusRevision_ = -1;
 		statusClock_.invalidate();
@@ -339,6 +372,42 @@ private:
 		statusDue_ = true;
 	}
 
+	/* a double-click or Enter on a line: play_item; a stale answer reads the list again at the next tick */
+	void playItem(const QString &identity)
+	{
+		obs_source_t *source = strongSource();
+		if (!source)
+			return;
+		calldata_t cd;
+		calldata_init(&cd);
+		calldata_set_string(&cd, "identity", identity.toUtf8().constData());
+		proc_handler_call(obs_source_get_proc_handler(source), "play_item", &cd);
+		if (calldata_bool(&cd, "stale"))
+			listDue_ = true;
+		calldata_free(&cd);
+		obs_source_release(source);
+		namesDue_ = true;
+		statusDue_ = true;
+	}
+
+	void applyWaiting()
+	{
+		obs_source_t *source = strongSource();
+		if (!source)
+			return;
+		calldata_t cd;
+		calldata_init(&cd);
+		proc_handler_call(obs_source_get_proc_handler(source), "apply_waiting", &cd);
+		const long long waiting = calldata_int(&cd, "waiting");
+		calldata_free(&cd);
+		obs_source_release(source);
+		view_->showNotice(QString::fromUtf8(
+			waiting > 0 ? pl_text("Dock.ApplyingWaiting", "The waiting changes are being applied.")
+				    : pl_text("Dock.NothingWaiting", "No changes were waiting.")));
+		namesDue_ = true;
+		statusDue_ = true;
+	}
+
 	/* R-UX-24's page in the web browser; it works with no source chosen */
 	void openHelp()
 	{
@@ -399,6 +468,12 @@ private:
 	QString lastPlaying_;
 	QString lastNext_;
 	bool lastDecided_ = true;
+	/* the names at the next tick, not the 2nd */
+	bool namesDue_ = true;
+	/* the list: read at the next tick, the revision and the time of the last read */
+	bool listDue_ = true;
+	long listRevision_ = -1;
+	QElapsedTimer listClock_;
 };
 
 /* What teardown needs once the view, and with it the controller, may be gone */

@@ -18,10 +18,13 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 
 #pragma once
 
+#include <QAbstractListModel>
 #include <QLabel>
 #include <QList>
 #include <QPushButton>
 #include <QString>
+#include <QStyledItemDelegate>
+#include <QVector>
 #include <QWidget>
 
 #include <cstdint>
@@ -31,9 +34,12 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 class ConsoleFrame;
 class QComboBox;
 class QHideEvent;
+class QLineEdit;
+class QListView;
 class QProgressBar;
 class QPushButton;
 class QShowEvent;
+class QSortFilterProxyModel;
 class QTimer;
 
 enum class DockMediaState { None, Playing, Opening, Paused, Stopped, Ended, Error };
@@ -75,6 +81,66 @@ private:
 	void refit();
 };
 
+/* The lines of the list, as Properties' Play item list has them, with what plays and what comes next. Rows and items
+ * count from 1, as in pl_dock_now; row 0 is none. */
+class DockListModel : public QAbstractListModel {
+public:
+	enum Role {
+		PlaceRole = Qt::UserRole + 1,
+		LabelRole,
+		IdentityRole,
+		RowRole,
+		ItemRole,
+		FlagsRole,
+		FindRole, /* place and label, what the find box looks in */
+		PlayingRole,
+		NextRole,
+	};
+
+	explicit DockListModel(QObject *parent = nullptr);
+	int rowCount(const QModelIndex &parent = QModelIndex()) const override;
+	QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override;
+
+	/* A copy of the lines (a reset); the marks follow their row and item */
+	void setLines(const struct pl_dock_line *lines, size_t count);
+	/* The playing and the next line by row and item; dataChanged for the old and new lines only. True when the
+	 * playing line changed. */
+	bool setPositions(size_t playingRow, size_t playingItem, size_t nextRow, size_t nextItem);
+	/* the model row of an identity, or -1 */
+	int find(const QString &identity) const;
+	/* the model row of the playing line, or -1 */
+	int playingLine() const { return playing_; }
+
+private:
+	struct Line {
+		QString place;
+		QString label;
+		QString identity;
+		size_t row = 0;
+		size_t item = 0;
+		uint32_t flags = 0;
+	};
+	int lineOf(size_t row, size_t item) const;
+	void mark(int line);
+
+	QVector<Line> lines_;
+	size_t playingRow_ = 0;
+	size_t playingItem_ = 0;
+	size_t nextRow_ = 0;
+	size_t nextItem_ = 0;
+	int playing_ = -1;
+	int next_ = -1;
+};
+
+/* Paints one line: the place in gold, the label in lilac; the playing line on purple, the next one with a gold bar,
+ * a failed one in red and a waiting one dim, each with its word */
+class DockLineDelegate : public QStyledItemDelegate {
+public:
+	explicit DockLineDelegate(QObject *parent = nullptr);
+	void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override;
+	QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override;
+};
+
 /* The Playlist dock's panel (R-DOCK): what a person sees and presses, with no OBS call in it. The controller
  * (playlist-dock.cpp) reads the source and fills it; the panel tells it what was pressed. UI thread only. */
 class PlaylistDockView : public QWidget {
@@ -103,6 +169,11 @@ public:
 	void showNotice(const QString &text);
 	/* Every pill but Help; Play/Pause stays off on an error */
 	void setControlsEnabled(bool on);
+	/* The list (a reset); the selected line and the top line stay where they were, by identity */
+	void setLines(const struct pl_dock_line *lines, size_t count);
+	/* The marks; none for the playing item when it was evicted. With Follow on, a new playing line is scrolled into
+	 * view. */
+	void setPositions(size_t playingRow, size_t playingItem, bool playingEvicted, size_t nextRow, size_t nextItem);
 
 	ConsoleFrame *frame() const { return frame_; }
 	QComboBox *picker() const { return picker_; }
@@ -119,6 +190,12 @@ public:
 	QPushButton *shufflePill() const { return shuffle_; }
 	QPushButton *propertiesPill() const { return properties_; }
 	QPushButton *helpPill() const { return help_; }
+	QPushButton *followPill() const { return follow_; }
+	QPushButton *applyPill() const { return apply_; }
+	QLineEdit *findBox() const { return find_; }
+	QListView *listView() const { return list_; }
+	DockListModel *listModel() const { return model_; }
+	QSortFilterProxyModel *listProxy() const { return proxy_; }
 	/* every pill, for the tests */
 	QList<QPushButton *> pills() const;
 
@@ -132,8 +209,12 @@ Q_SIGNALS:
 	void shuffleToggled(bool on);
 	void propertiesPressed();
 	void helpPressed();
+	/* a line was double-clicked, or Enter or Return pressed on it */
+	void itemActivated(const QString &identity);
+	void applyWaitingPressed();
 
 protected:
+	bool eventFilter(QObject *watched, QEvent *event) override;
 	void showEvent(QShowEvent *event) override;
 	void hideEvent(QHideEvent *event) override;
 
@@ -143,6 +224,8 @@ private:
 	void setPillText(QPushButton *pill, const QString &text);
 	void updatePlayPause();
 	void setStatus(const QString &text, enum pl_dock_level level);
+	void followPlaying();
+	void activate(const QModelIndex &index);
 
 	QString locale_;
 	ConsoleFrame *frame_;
@@ -165,6 +248,12 @@ private:
 	QPushButton *shuffle_;
 	QPushButton *properties_;
 	QPushButton *help_;
+	QPushButton *follow_;
+	QPushButton *apply_;
+	QLineEdit *find_;
+	QListView *list_;
+	DockListModel *model_;
+	QSortFilterProxyModel *proxy_;
 	DockMediaState mediaState_ = DockMediaState::None;
 	bool controlsEnabled_ = false;
 };

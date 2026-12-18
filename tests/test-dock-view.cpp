@@ -22,15 +22,21 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include <QApplication>
 #include <QComboBox>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QFontMetrics>
 #include <QGuiApplication>
 #include <QImage>
+#include <QKeyEvent>
 #include <QLabel>
+#include <QLineEdit>
+#include <QListView>
+#include <QMouseEvent>
 #include <QPixmap>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QSortFilterProxyModel>
 #include <QString>
 #include <QStyle>
 
@@ -39,6 +45,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include <algorithm>
 #include <map>
 #include <string>
+#include <vector>
 
 #include "core/dock-model.h"
 #include "core/text.h"
@@ -350,7 +357,7 @@ void loadLocale(const QString &path)
 }
 
 /* the panel as it reads a playing list, 320 px wide (starting value: a narrow dock) */
-void fillNow(PlaylistDockView &view)
+void fillNow(PlaylistDockView &view, size_t waiting = 0)
 {
 	view.setSources(twoSources(), QStringLiteral("uuid-a"));
 	view.setControlsEnabled(true);
@@ -360,6 +367,7 @@ void fillNow(PlaylistDockView &view)
 	now.has_status = true;
 	now.level = PL_DOCK_OK;
 	now.status = const_cast<char *>("12 items");
+	now.waiting = waiting;
 	view.setNow(now);
 }
 
@@ -398,7 +406,8 @@ void testFit()
 	for (const QString &name : files) {
 		loadLocale(dir.filePath(name));
 		PlaylistDockView view(QFileInfo(name).completeBaseName());
-		fillNow(view);
+		fillNow(view, 1); /* the Apply pill is shown and measured too */
+		REQUIRE(!view.applyPill()->isHidden());
 		showNarrow(view);
 		if (view.minimumSizeHint().width() > 320) {
 			std::fprintf(stderr, "FAIL %s: the panel needs %d px\n", qPrintable(name),
@@ -446,6 +455,207 @@ void testNowColours()
 	pl_text_set_lookup(nullptr);
 }
 
+/* The fixture: file row 1, folder items 2-1 to 2-3 (2-2 failed, 2-3 still being written) and a web address row 3 */
+struct ListFixture {
+	struct pl_dock_line *lines = nullptr;
+	size_t count = 0;
+
+	ListFixture()
+	{
+		char uuidA[] = "row-a", uuidB[] = "row-b", uuidC[] = "row-c";
+		char keyA[] = "a.mp4", keyB[] = "b.mp4", keyC[] = "c.mp4";
+		char intro[] = "D:/shows/intro.mp4", a[] = "D:/clips/a.mp4", b[] = "D:/clips/b.mp4",
+		     c[] = "D:/clips/c.mp4", web[] = "https://user:secret@example.com/live.m3u8?token=x";
+		struct pl_dock_raw_line raw[5] = {};
+		raw[0] = {uuidA, 0, nullptr, nullptr, intro, 1, 0, 0};
+		raw[1] = {uuidB, 1, keyA, nullptr, a, 2, 1, 0};
+		raw[2] = {uuidB, 1, keyB, nullptr, b, 2, 2, PL_DOCK_FAILED};
+		raw[3] = {uuidB, 1, keyC, nullptr, c, 2, 3, PL_DOCK_PENDING};
+		raw[4] = {uuidC, 0, nullptr, nullptr, web, 3, 0, 0};
+		struct pl_dock_list list = {raw, 5};
+		REQUIRE(pl_dock_lines_build(&list, &lines, &count));
+		REQUIRE(count == 5);
+	}
+	~ListFixture() { pl_dock_lines_free(lines, count); }
+	ListFixture(const ListFixture &) = delete;
+	ListFixture &operator=(const ListFixture &) = delete;
+};
+
+QString placeAt(const PlaylistDockView &view, int row)
+{
+	return view.listProxy()->index(row, 0).data(DockListModel::PlaceRole).toString();
+}
+
+/* (a) and (b): the lines in order, and the find box */
+void testList()
+{
+	ListFixture fixture;
+	PlaylistDockView view(QStringLiteral("en-US"));
+	view.setLines(fixture.lines, fixture.count);
+	REQUIRE(view.listModel()->rowCount() == 5);
+	const QStringList places = {QStringLiteral("1"), QStringLiteral("2-1"), QStringLiteral("2-2"),
+				    QStringLiteral("2-3"), QStringLiteral("3")};
+	for (int row = 0; row < 5; row++)
+		REQUIRE(placeAt(view, row) == places[row]);
+	/* an address shows no user name, password or query */
+	const QString web = view.listModel()->index(4).data(DockListModel::LabelRole).toString();
+	REQUIRE(!web.contains(QStringLiteral("secret")) && !web.contains(QStringLiteral("token")));
+
+	view.findBox()->setText(QStringLiteral("2-"));
+	REQUIRE(view.listProxy()->rowCount() == 3);
+	view.findBox()->setText(QStringLiteral("zzz"));
+	REQUIRE(view.listProxy()->rowCount() == 0);
+	view.findBox()->setText(QString());
+	REQUIRE(view.listProxy()->rowCount() == 5);
+	view.findBox()->setText(QStringLiteral("B.MP4"));
+	REQUIRE(view.listProxy()->rowCount() == 1);
+	REQUIRE(placeAt(view, 0) == QStringLiteral("2-2"));
+	view.findBox()->clear();
+
+	view.clearSource();
+	REQUIRE(view.listModel()->rowCount() == 0);
+	REQUIRE(view.findBox()->text().isEmpty());
+}
+
+/* (c) the marks, by row and item from 1 */
+void testPositions()
+{
+	ListFixture fixture;
+	PlaylistDockView view(QStringLiteral("en-US"));
+	view.setLines(fixture.lines, fixture.count);
+	view.setPositions(2, 1, false, 2, 3);
+	DockListModel *model = view.listModel();
+	for (int row = 0; row < 5; row++) {
+		REQUIRE(model->index(row).data(DockListModel::PlayingRole).toBool() == (row == 1));
+		REQUIRE(model->index(row).data(DockListModel::NextRole).toBool() == (row == 3));
+	}
+	/* the marks stay on their lines through a new copy of the list */
+	view.setLines(fixture.lines, fixture.count);
+	REQUIRE(model->index(1).data(DockListModel::PlayingRole).toBool());
+	/* an evicted playing item has no mark */
+	view.setPositions(2, 1, true, 2, 3);
+	for (int row = 0; row < 5; row++)
+		REQUIRE(!model->index(row).data(DockListModel::PlayingRole).toBool());
+	REQUIRE(model->index(3).data(DockListModel::NextRole).toBool());
+}
+
+/* (d) a double-click or Enter plays; a single click only selects */
+void testActivate()
+{
+	ListFixture fixture;
+	PlaylistDockView view(QStringLiteral("en-US"));
+	view.setControlsEnabled(true);
+	view.setLines(fixture.lines, fixture.count);
+	showNarrow(view);
+	QStringList played;
+	QObject::connect(&view, &PlaylistDockView::itemActivated,
+			 [&](const QString &identity) { played.append(identity); });
+	QListView *list = view.listView();
+	const QModelIndex second = view.listProxy()->index(1, 0);
+	const QString identity = second.data(DockListModel::IdentityRole).toString();
+	REQUIRE(!identity.isEmpty());
+
+	Q_EMIT list->doubleClicked(second);
+	REQUIRE(played == QStringList({identity}));
+
+	/* activated fires on a single click under some Linux styles: it plays nothing */
+	Q_EMIT list->activated(second);
+	REQUIRE(played.size() == 1);
+
+	const QModelIndex third = view.listProxy()->index(2, 0);
+	const QPoint at = list->visualRect(third).center();
+	REQUIRE(list->viewport()->rect().contains(at));
+	const QPointF local(at);
+	const QPointF global(list->viewport()->mapToGlobal(at));
+	QMouseEvent press(QEvent::MouseButtonPress, local, global, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+	QMouseEvent release(QEvent::MouseButtonRelease, local, global, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+	QApplication::sendEvent(list->viewport(), &press);
+	QApplication::sendEvent(list->viewport(), &release);
+	REQUIRE(list->currentIndex() == third);
+	REQUIRE(played.size() == 1);
+
+	QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+	QApplication::sendEvent(list, &enter);
+	REQUIRE(played.size() == 2);
+	REQUIRE(played[1] == third.data(DockListModel::IdentityRole).toString());
+	QKeyEvent keypad(QEvent::KeyPress, Qt::Key_Enter, Qt::KeypadModifier);
+	QApplication::sendEvent(list, &keypad);
+	REQUIRE(played.size() == 3);
+	/* a held key plays once: its repeats play nothing */
+	QKeyEvent held(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier, QString(), true);
+	QApplication::sendEvent(list, &held);
+	REQUIRE(played.size() == 3);
+}
+
+/* (e) the Apply pill only while changes wait, and its signal */
+void testApply()
+{
+	PlaylistDockView view(QStringLiteral("en-US"));
+	view.setControlsEnabled(true);
+	int pressed = 0;
+	QObject::connect(&view, &PlaylistDockView::applyWaitingPressed, [&]() { pressed++; });
+	struct pl_dock_now now = sampleNow("clip-14.mp4", "intro.mov", true);
+	view.setNow(now);
+	REQUIRE(view.applyPill()->isHidden());
+	now.waiting = 1;
+	view.setNow(now);
+	REQUIRE(!view.applyPill()->isHidden());
+	view.applyPill()->click();
+	REQUIRE(pressed == 1);
+	view.clearSource();
+	REQUIRE(view.applyPill()->isHidden());
+}
+
+/* (f) 100000 lines in under a second (a starting value), and the picture */
+void testLargeList()
+{
+	constexpr size_t kLines = 100000;
+	std::vector<std::string> texts;
+	texts.reserve(3 * kLines);
+	std::vector<struct pl_dock_line> lines(kLines);
+	for (size_t i = 0; i < kLines; i++) {
+		texts.push_back("1-" + std::to_string(i + 1));
+		texts.push_back("clip-" + std::to_string(i + 1) + ".mp4 (D:/big)");
+		texts.push_back("row-a:1:clip-" + std::to_string(i + 1) + ".mp4");
+	}
+	for (size_t i = 0; i < kLines; i++) {
+		lines[i].place = texts[3 * i].data();
+		lines[i].label = texts[3 * i + 1].data();
+		lines[i].identity = texts[3 * i + 2].data();
+		lines[i].row = 1;
+		lines[i].item = i + 1;
+		lines[i].flags = 0;
+	}
+	PlaylistDockView view(QStringLiteral("en-US"));
+	showNarrow(view);
+	QElapsedTimer clock;
+	clock.start();
+	view.setLines(lines.data(), lines.size());
+	view.setPositions(1, kLines, false, 1, 1);
+	QApplication::processEvents();
+	const qint64 took = clock.elapsed();
+	std::printf("  setLines with %zu lines took %lld ms\n", kLines, static_cast<long long>(took));
+	REQUIRE(view.listModel()->rowCount() == static_cast<int>(kLines));
+	REQUIRE(took < 1000);
+	/* Follow scrolled the last line, the playing one, into view */
+	const QModelIndex last = view.listProxy()->index(static_cast<int>(kLines) - 1, 0);
+	REQUIRE(view.listView()->viewport()->rect().intersects(view.listView()->visualRect(last)));
+}
+
+void testListPicture()
+{
+	ListFixture fixture;
+	PlaylistDockView view(QStringLiteral("en-US"));
+	fillNow(view);
+	showNarrow(view);
+	view.setLines(fixture.lines, fixture.count);
+	view.setPositions(2, 1, false, 2, 3);
+	view.listView()->setCurrentIndex(
+		view.listProxy()->index(0, 0)); /* the top line: selecting it scrolls nothing */
+	REQUIRE(view.listView()->indexAt(QPoint(0, 0)) == view.listProxy()->index(0, 0));
+	saveShot(&view, "dock-list.png");
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -471,6 +681,12 @@ int main(int argc, char **argv)
 	testTransport();
 	testFit();
 	testNowColours();
+	testList();
+	testPositions();
+	testActivate();
+	testApply();
+	testLargeList();
+	testListPicture();
 	std::printf("test-dock-view: all passed\n");
 	return 0;
 }

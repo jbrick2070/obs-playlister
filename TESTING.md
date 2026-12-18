@@ -524,6 +524,10 @@ test opens the panel in a live OBS: these items do, on Windows, macOS and Linux.
 | D.7 | Press Loop and Shuffle in the panel; open Properties | the checkboxes there changed the same way; with Shuffle on, Next in the panel says what Properties' Next says | Pending |
 | D.8 | Press Properties, then Help | Properties of the chosen source opens; Help opens Playlister's help page in OBS's language | Pending |
 | D.9 | Set OBS to Turkish, then German, then Japanese; open the panel | Turkish keeps its normal case; German is in capitals; no button text is cut in either | Pending |
+| D.10 | A list of a folder with 20 files; double-click the 5th | it plays; the purple bar moves to it; a single click alone plays nothing | Pending |
+| D.11 | Type part of a name in the find box; turn Follow off and scroll away; turn it on | the list narrows; Follow brings the playing line back into view at the next item | Pending |
+| D.12 | Make one file fail (rename it while it is listed) and add a new file to a folder with Freeze the list during playback on | the failed line is red; Apply waiting changes appears; pressing it adds the file and says so | Pending |
+| D.13 | A folder of 20000 files | the panel opens it in under 2 seconds and OBS's video does not stutter when an item changes | Pending |
 
 ## Known residual risks
 

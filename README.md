@@ -185,6 +185,7 @@ Hotkeys: OBS **Settings > Hotkeys**, under this source's name. They work only wh
 Open it from OBS's **Docks** menu: **Docks → Playlister**. The picker at its top chooses which Playlister it shows.
 It shows what plays, what comes next and the time. Its buttons work like the source's own: Previous, Play/Pause,
 Next, Restart, Stop, Loop, Shuffle, plus Properties and Help.
+Above the buttons is the whole list: double-click an item, or select it and press Enter, to play it.
 
 ## Languages
 
