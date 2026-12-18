@@ -4,7 +4,7 @@ All notable changes to Playlister are listed here, newest first. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 version numbers are the ones in `buildspec.json`.
 
-## [Unreleased]
+## [1.8.0] - 2026-12-17
 
 Fixes found by reading the code and by running the plugin on a windowless OBS 33.0 (2026-12-17). None of it has been
 tested by hand in a live OBS yet (TESTING.md, "Fourth pass").
@@ -13,6 +13,13 @@ tested by hand in a live OBS yet (TESTING.md, "Fourth pass").
 
 - **Next** names the item that follows with Shuffle on too, in Properties and for controllers such as a Stream Deck
   (R-UX-11, R-UP-94). The random order is as random as before, and playing another item in between leaves nothing out.
+
+### Changed
+
+- Version 1.8.0, in step with Midi Fadester 1.8.0 (`buildspec.json`; the version line near the end of Properties
+  reads "Playlister 1.8.0", followed only by the Help button).
+- Arch Linux: the tag 1.8.0 still carries the `packaging/arch/PKGBUILD` of 1.7.0. It moves to 1.8.0 in a commit of its
+  own once 1.8.0 is published, because it downloads the published tag.
 
 ### Fixed
 
@@ -469,6 +476,7 @@ The manual checks in OBS (TESTING.md) are still pending.
 
 - The original Media Playlist Source, renamed and built for OBS 33.
 
+[1.8.0]: https://github.com/jbrick2070/obs-playlister/compare/1.7.0...1.8.0
 [1.7.0]: https://github.com/jbrick2070/obs-playlister/compare/1.5.1...1.7.0
 [1.5.1]: https://github.com/jbrick2070/obs-playlister/compare/1.5.0...1.5.1
 [1.5.0]: https://github.com/jbrick2070/obs-playlister/compare/0.5.2...1.5.0
