@@ -90,3 +90,30 @@ Pictures:
   LOOP, purple transport pills, PROPERTIES and HELP in lilac, the status line.
 - `screens/dock-now-de.png`: the same in German, in capitals; no pill text cut.
 - `screens/dock-sources.png` and `dock-empty.png` are drawn again, now with the panel's style sheet.
+
+## Round 3: Sprint 4
+
+Base `f40f296`. Commits (`git log --oneline f40f296..aacdce7`):
+- `aacdce7` Sprint 4: The list, and playing an item from it
+
+QA (`reviews/qa-sprint-4.md`): no blocking fault; two minor ones, both fixed before the commit: a held Enter repeated
+and restarted the item many times a second (auto-repeated presses now play nothing; tested), and a newly chosen source
+showed the old source's list until the next tick (the panel is cleared at the choice).
+
+The check: the first run failed in test-dock-view only: the picture's selected line had scrolled the list (the test
+selected the last line). The test now selects the top line; the check then passed (55 tests), and passed again after
+the QA fixes. That is the round's check. Sprint 4 was written while Round 2's CI ran and set aside as a patch while
+Round 2's fix went in, then applied on top of it (the locale keys added again, two both-added hunks kept both).
+Measured with DejaVu Sans Bold too (a test-only swap): every pill and the panel fit in all 13 languages.
+
+CI: https://github.com/jbrick2070/obs-playlister/actions/runs/50338333955 at `aacdce7`, green: Windows success, macOS
+success, Ubuntu 24.04 success, Runtime harness in OBS on Ubuntu success, Arch Linux success.
+
+Harness (Ubuntu job): no new checks this round; summary `154 passed, 0 failed`; `Number of memory leaks: 0`.
+
+`setLines` with 100000 lines: 33 to 35 ms in the local check (the starting value is under 1 s); CI shows test output
+only on a failure, so it has no time of its own here.
+
+Pictures:
+- `screens/dock-list.png`: the list under the find box and Follow: 2-1 on the purple bar (playing), 2-2 red with
+  "failed", 2-3 dim with "waiting" and the gold mark at its left (next), the address row without user name or query.

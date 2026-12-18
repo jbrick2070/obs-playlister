@@ -4,7 +4,9 @@ All notable changes to Playlister are listed here, newest first. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 version numbers are the ones in `buildspec.json`.
 
-## [Unreleased]
+## [1.9.0] - 2026-12-18
+
+The Playlist panel. None of it has been tried by hand in OBS yet (TESTING.md, "Playlist dock (1.9.0)").
 
 ### Added
 
@@ -492,6 +494,7 @@ The manual checks in OBS (TESTING.md) are still pending.
 
 - The original Media Playlist Source, renamed and built for OBS 33.
 
+[1.9.0]: https://github.com/jbrick2070/obs-playlister/compare/1.8.0...1.9.0
 [1.8.0]: https://github.com/jbrick2070/obs-playlister/compare/1.7.0...1.8.0
 [1.7.0]: https://github.com/jbrick2070/obs-playlister/compare/1.5.1...1.7.0
 [1.5.1]: https://github.com/jbrick2070/obs-playlister/compare/1.5.0...1.5.1
