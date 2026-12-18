@@ -35,9 +35,10 @@ struct pl_retry {
 };
 
 /* Whether an item that did not start is worth another try. ended: it ended before it played; otherwise it took too long.
- * over_network: it comes from a web address or a network drive (pl_startup_is_slow). What the network brings may fail at
- * once while the network is down; a file on this machine that ended at once is missing or broken. */
-bool pl_retry_worth_it(bool ended, bool over_network);
+ * still: a picture (R-DIR-9). over_network: it comes from a web address or a network drive (pl_startup_is_slow). What
+ * the network brings may fail at once while the network is down; a file on this machine that ended at once is missing
+ * or broken. A picture on this machine shows at once or never, so its window running out says the same. */
+bool pl_retry_worth_it(bool ended, bool still, bool over_network);
 
 /* How long an item is left out after this many failures in a row (1 or more) */
 int64_t pl_retry_wait_ms(unsigned int failures);
