@@ -1,14 +1,16 @@
-# Playlister: the once-a-day update check (Sprints 1 to 4)
+# Playlister: the once-a-day update check and release 1.10.0 (Sprints 1 to 6)
 
-The plan, the rules and the cards for Playlister's update check (kit: update-kit/DESIGN.md). Four sprints in two
-rounds, on the branch `feat/update-check`.
+The plan, the rules and the cards for Playlister's update check (kit: update-kit/DESIGN.md) and its release as
+1.10.0. Sprints 1 to 5 in three rounds on the branch `feat/update-check`; Sprint 6 in a short run of its own after
+the tag, on `packaging/arch-1.10.0`. The section names below still say "Sprints 1 to 4" (the start prompt finds
+them by those names); they cover Sprints 5 and 6 too.
 
 Where the code or the repo differs from the design or the brief, the cards follow the code. Each difference, and
 what was written instead:
 - **CI does not run on a plain branch push.** `.github/workflows/push.yaml` runs only on `main`, `release/**` and
   tags, and `.github/workflows/check-format.yaml` (clang-format, gersemi) only on `main` and pull requests
   (`.github/workflows/pr-pull.yaml`). A push of `feat/update-check` runs nothing. So the one pull request is opened
-  as a **draft at the first push** (after Round 1), and marked ready after Round 2. The local check in the rules
+  as a **draft at the first push** (after Round 1), and marked ready after Round 3. The local check in the rules
   runs the formatters itself.
 - **Locale keys come with the UI, in Sprint 3,** not in Sprint 4: `check-locale-keys` fails as soon as `src/` uses a
   key that `en-US.ini` lacks, and `check-locale-files` fails as soon as one of the 13 files lacks it.
@@ -17,7 +19,20 @@ what was written instead:
   design does not name is added: `Update.NoBrowser`, the panel's notice when no browser opens for **Download**.
 - **README has no "sends nothing" or "needs no internet" line.** The design's privacy sentence goes into a new short
   README section, "Update check".
-- **CHANGELOG has no Unreleased section.** Sprint 4 adds `## [Unreleased]` at the top; the next release renames it.
+- **CHANGELOG has no Unreleased section.** Sprint 4 adds `## [Unreleased]` at the top; Sprint 5 renames it to
+  `## [1.10.0]` and puts a new empty `## [Unreleased]` above it.
+- **The version lives in one file.** `buildspec.json` `version` feeds CMake (`cmake/common/bootstrap.cmake`:
+  `PLUGIN_VERSION`, and it configures again when the file changes), and from there `src/plugin-support.c.in`, the
+  manifest, the Windows installer and the macOS package; README names no version (`<version>` in file names); the
+  harness and `check-manifest` compare against the built value, not a written one. Only `buildspec.json`,
+  `CHANGELOG.md` and the version lines of `TESTING.md` change in Sprint 5; `packaging/arch/PKGBUILD` in Sprint 6.
+- **DESIGN.md's "Not in these sprints: version raises and releases" does not hold here.** Sprint 5 raises the
+  version to 1.10.0 and Sprint 6 moves the Arch file; Claude tags and publishes between them.
+- **The 1.9.0 release shape** (dock-kit/RUN-LOG.md "The release (Sprint 5)" and dock-kit/FINISHED.md on `main`):
+  one version commit, then after the merge a tag on `main`, a draft release that CI fills with 8 files, notes with
+  their SHA-256 values, publish, then a separate Arch pull request. Here agy does the version commit and the notes
+  draft (Sprint 5) and the Arch pull request (Sprint 6); Claude does the merge, the tag, the checksums and the
+  publish, on the owner's go. The Suite Setup pins are not part of these sprints.
 - **The checks run on libobs's task queue** (libobs util/task.h, design "Threads and shutdown"), so the Fable QA fixes
   about the parked worker are moot: the idle-wait hook is now `os_task_queue_wait`, the save retried after
   `CancelSynchronousIo` is gone (the queue joins with `pthread_join`; the switch is saved on the UI thread at the
@@ -37,11 +52,14 @@ what was written instead:
 - Playlister checks for a newer version by itself, once a day, on by default, with a switch that turns it off.
 - The switch: a checkable item in OBS's **Tools** menu, "Playlister: check for updates once a day". Its state is kept in
   `update-check.json` in OBS's plugin settings folder (`enabled`, `last_check`, `latest_seen`).
-- When a newer version is known and the switch is on: one quiet line, "Playlister 1.10.0 is out. Download", in the
+- When a newer version is known and the switch is on: one quiet line, "Playlister 1.11.0 is out. Download" (for example), in the
   source's Properties just above the version line, and in the Playlist panel under its footer. **Download** always
   opens `https://github.com/jbrick2070/obs-playlister/releases/latest`, never an address from the reply.
 - Nothing on screen in every other case. A failure writes one English log line.
-- No version raise and no release in these sprints: the next release does those.
+- Release 1.10.0 in the same run: Sprint 5 raises the version on the branch and drafts the release notes; Claude
+  merges, tags `1.10.0`, adds the checksums and publishes on the owner's go; Sprint 6 then moves the Arch file to
+  1.10.0. The owner signs nothing for Playlister: CI builds the Mac package on the Mac mini runner, unsigned and not
+  notarized, as it did for 1.9.0. The owner hand-tests (TESTING.md "Update check (1.10.0)").
 - Midi Fadester copies `src/core/version.c`, `src/obs/update-check.c`, `src/obs/updater.c` and their tests with its
   own prefix. The `pl_` code they use: `pl_fetch_options`, `pl_fetch_default_options`, `pl_fetch_open`,
   `pl_fetch_get_info`, `pl_fetch_read`, `pl_fetch_close` (`src/providers/fetch.h`); `pl_stop_create`, `pl_stop_set`, `pl_stop_is_set`,
@@ -60,7 +78,10 @@ card's "Done when" decides.
   and never merges. Nobody else commits or pushes.
 - Claude Sonnet 5.5 reviews the staged diff before every commit, read-only (REQUIREMENTS R-STD-9). The command is in
   the rules, "Review".
-- Claude (Opus) merges the pull request once it is green. Not agy.
+- Claude (Opus) merges the pull request once it is green, and after that tags `1.10.0` on `main`, checks the draft
+  release's 8 files, adds their SHA-256 to the notes Sprint 5 drafted, and publishes on the owner's go. It also
+  merges Sprint 6's pull request. Not agy: agy never merges, tags or publishes.
+- Claude Fable QAs these cards before the run; the owner hand-tests after the release.
 - CI checks the pull request on Windows, macOS (the owner's Mac mini, a self-hosted runner), Ubuntu 24.04 with the OBS
   runtime harness, and Arch Linux, and runs the format checks. agy's PC builds and tests the Windows build only; the
   libcurl code (`src/providers/fetch-curl.c`) is compiled and tested only by CI.
@@ -70,9 +91,18 @@ card's "Done when" decides.
   the answer; the log says so.
 - Round 2: Sprints 3 and 4. The Tools-menu switch, the line in Properties and in the panel in 13 languages; the
   requirements, README, TESTING.md and CHANGELOG.md say what it does.
+- Round 3: Sprint 5. Version 1.10.0 and the release-notes draft; the pull request leaves draft when this round is
+  green. Then agy stops; Claude merges, tags and publishes.
+- Sprint 6, a run of its own after the tag ("The Sprint 6 run" below): the Arch file on 1.10.0, in its own pull
+  request.
 
-**Every run starts here.** The start prompt has already done one of two things: if `feat/update-check` existed
-(locally or on origin) it switched to it; otherwise it switched to `main` and ran `git pull --ff-only`.
+**Every run starts here.** The start prompt has already done one of three things: if `origin/main` already says
+1.10.0 it switched nothing (the Sprint 6 run, step 0); else if `feat/update-check` existed (locally or on origin) it
+switched to it; otherwise it switched to `main` and ran `git pull --ff-only`. Whenever a run switches branches and
+`git status --porcelain` prints only ` M update-kit/RUN-LOG.md` (uncommitted RUNNING or WAITING lines), it runs
+`git restore update-kit/RUN-LOG.md` first: those lines are notes, and git refuses a switch that would overwrite them.
+0. `git fetch origin`. When `git show origin/main:buildspec.json` has `"version": "1.10.0"`, Sprints 1 to 5 are
+   merged: never do "Before Round 1" or "Resuming"; do "The Sprint 6 run" below, and nothing else.
 1. `git branch --show-current` prints `main`: do "Before Round 1". It prints `feat/update-check`: do "Resuming".
 2. The RUNNING line: right after you are on `feat/update-check` (after step 1 of "Before Round 1", or at once when
    resuming), append `RUNNING <UTC time, yyyy-MM-ddTHH:mmZ>` as a new last line of update-kit/RUN-LOG.md
@@ -97,7 +127,10 @@ card's "Done when" decides.
    committed but no `Round N:` line (do the round-end steps, "One round" steps 3 to 7); `Round N:` written but
    `git rev-parse HEAD` differs from `git rev-parse origin/feat/update-check` or no pull request (do "Pushing" from step
    1); pushed but the checks not yet green (do "Pushing" from step 4); Round 1 green and Sprint 3 not committed (read
-   the harness job's log first, "One round" step 6, then start Round 2); Round 2 green and the pull request still a draft (do "Pushing" 7).
+   the harness job's log first, "One round" step 6, then start Round 2); Round 2 green and Sprint 5 not committed (start Round 3); Round 3 green and the
+   pull request still a draft (do "Pushing" 7); Round 3 green and the pull request ready but not merged (nothing is
+   left for you: tell the owner it waits for Claude's merge, and stop). The pull request merged (`gh pr view feat/update-check --repo
+   jbrick2070/obs-playlister --json state` says MERGED): Sprints 1 to 5 are done; do "The Sprint 6 run".
 5. Log in RUN-LOG.md what you found and where you carry on.
 
 **Before Round 1** (the branch does not exist yet)
@@ -132,7 +165,7 @@ card's "Done when" decides.
    of CI's "Runtime harness in OBS on Ubuntu" job (rules, "Pushing" 5 says how to read it), the harness passes and
    no line contains `update check: asking`; if one does, that is a red run.
 7. Tell the owner in two or three plain sentences what people will now see, what the reviews and CI said, and what
-   you skipped. When Round 1's checks are green, go straight on to Round 2.
+   you skipped. When Round 1's checks are green, go straight on to Round 2; when Round 2's are, to Round 3.
 
 **If a step doesn't fit the code,** the card's "Done when" still decides. Reach it the smallest way and log what you
 did differently.
@@ -150,6 +183,24 @@ only takes the card back). Then add a line starting `BLOCKED` with the card and 
 answer in the tests), the Tools-menu item, the Properties line and the panel line in a real OBS on Windows, macOS and
 Linux, the link opening a browser, the stop at OBS's exit with a slow network, and libcurl older than 7.87. Never
 write in a log, a card, the docs, the changelog or a commit that it was tried in OBS or on a computer by a person.
+
+**The Sprint 6 run** (a separate run, after Claude has tagged and published 1.10.0). It does not use
+`feat/update-check` and has no RUNNING lines.
+1. `git fetch origin --tags`. Then, before any switch: when `git status --porcelain` prints only
+   ` M update-kit/RUN-LOG.md` (uncommitted RUNNING lines of Round 3, or a `WAITING` line of an earlier try), run
+   `git restore update-kit/RUN-LOG.md`; when it prints anything else, write the list in update-kit/NEEDS-OWNER.md and
+   stop. Then `git switch main`; `git pull --ff-only`.
+2. `git ls-remote --tags origin refs/tags/1.10.0` prints nothing: append `WAITING <UTC time> tag 1.10.0 is not on
+   origin` to update-kit/RUN-LOG.md (not committed), tell the owner in one sentence, and stop.
+3. `packaging/arch/PKGBUILD` on `main` already says `pkgver=1.10.0`: Sprint 6 is done; stop and say so. `gh pr list
+   --repo jbrick2070/obs-playlister --head packaging/arch-1.10.0 --state open` lists one: `git switch packaging/arch-1.10.0`, then carry on
+   from Sprint 6 step 7 (its checks). `git ls-remote --heads origin packaging/arch-1.10.0` prints a line but there is no pull request,
+   or only a local `packaging/arch-1.10.0` with the commit `Update Arch PKGBUILD to 1.10.0` exists
+   (`git log --oneline -1 packaging/arch-1.10.0`): `git switch packaging/arch-1.10.0` and carry on from Sprint 6
+   step 6. A local branch without that commit: `git switch packaging/arch-1.10.0` and carry on from Sprint 6 step 2.
+4. Else do Sprint 6 from step 1. Its review and commit follow the rules below. Its check is narrower than the card
+   check (Sprint 6 says which lines), since no code changes and CI builds the branch; it has no round check, and its
+   pull request is not a draft.
 
 ### Update check rules, Sprints 1 to 4
 
@@ -179,21 +230,25 @@ these points only:
 - **PLAN.md's "gersemi: Do not install":** `uvx --from gersemi==0.21.0` (and `uvx --from clang-format==17.0.3`)
   runs the tool in a throwaway environment without installing it, so the card check uses it.
 - **Pushing:** agy pushes `feat/update-check` after each round that passed its reviews and checks, opens one draft
-  pull request to `main` at the first push, and marks it ready after Round 2. It never merges, never pushes `main`,
-  never force-pushes, never tags, never releases.
+  pull request to `main` at the first push, and marks it ready after Round 3. In the Sprint 6 run it pushes
+  `packaging/arch-1.10.0` and opens one pull request (not a draft) for it. It never merges, never pushes `main`,
+  never force-pushes, never tags, never releases: Claude does those.
+- **Version:** `buildspec.json` changes in Sprint 5 only, to 1.10.0; `packaging/arch/PKGBUILD` in Sprint 6 only.
 - **Formatting:** R-STD-3's "CI's format check is authoritative" does not apply between pushes: the card check runs
   the formatters on every card.
-- **The documents** (`REQUIREMENTS.md`, `README.md`, `TESTING.md`, `CHANGELOG.md`) change in Sprint 4 only, in the
-  owner's sprint order. Sprints 1 to 3 leave them alone.
+- **The documents** (`REQUIREMENTS.md`, `README.md`, `TESTING.md`, `CHANGELOG.md`) change in Sprint 4, in the
+  owner's sprint order, and in Sprint 5 only where the version is named (`CHANGELOG.md` and `TESTING.md`). Sprints 1
+  to 3 and 6 leave them alone.
 
 Everything about safety, saved settings, licences, git history and the R-STD rules still applies in full. R-STD-9
 (review before each commit) and R-STD-4 (one push attempt; if it fails, write the PowerShell block for the owner in
 update-kit/NEEDS-OWNER.md and stop) apply as written. PLAN.md's before-commit checks (no BOM, no zero-byte file, the
 banned word absent) are part of the card check. No `--no-verify`, no history rewrite, no version raise
-(`buildspec.json` stays 1.9.0), no store listings.
+but Sprint 5's (1.10.0), no tag, no release, no store listings.
 
 **Building**
-1. One commit per card, message `Sprint N: <card title>` with a second paragraph
+1. One commit per card, message `Sprint N: <card title>` (Sprint 5: `Sprint 5: Version 1.10.0`; Sprint 6, as for
+   1.9.0: `Update Arch PKGBUILD to 1.10.0`) with a second paragraph
    `QA: Claude Sonnet 5.5 reviewed the staged diff (R-STD-9): <what it found, what you fixed>.` Besides those, a round
    has one `Round N: log` commit (only update-kit/ files, no review: "One round" step 5) and the fix commits after a
    red CI (`Sprint N fix: <what>`, each reviewed like a card). The `git revert` of a blocked card ("If a card is
@@ -208,7 +263,8 @@ banned word absent) are part of the card check. No `--no-verify`, no history rew
 4. Every text a user sees goes through `pl_text("Key", "English")` with both as plain literals, so
    `check-locale-keys` sees it. Log lines stay English and go through `obs_log`.
 5. Never change: saved source settings, the source id, the procs, signals and obs-websocket requests, the list
-   provider's fetch options, `buildspec.json`, the CI workflows. If a card seems to need one, the card is blocked.
+   provider's fetch options, `buildspec.json` (except Sprint 5), `packaging/arch/PKGBUILD` (except Sprint 6), the CI
+   workflows. If a card seems to need one, the card is blocked.
 6. Headers used from C++ (`src/obs/update-check.h`, `src/obs/updater.h`, `src/core/version.h`) carry
    `extern "C"` guards, as `src/obs/help-open.h` does.
 7. Log levels: `obs_log(LOG_INFO, ...)` for `update check: asking GitHub for the newest version`,
@@ -268,7 +324,8 @@ banned word absent) are part of the card check. No `--no-verify`, no history rew
 **Review** (R-STD-9, each card, before its commit). Stage everything with `git add -A`, then, with `$n` the sprint
 number (a fix after CI: `"$n-fix-1"` and so on) and `$ids` the requirement IDs the card claims (Sprint 1:
 `R-REM-5, R-ID-4, R-TST-1, R-STD-7`; Sprint 2: `R-ID-4, R-BEH-1, R-LNX-11, R-STD-7`; Sprint 3: `R-ID-4, R-LIST-6,
-R-UX-24, R-DOCK-4, R-DOCK-6, R-I18N-2, R-I18N-3, R-I18N-4`; Sprint 4: `R-ID-4, R-REM-5, R-BEH-1, R-LIST-6, R-DOCK-4`).
+R-UX-24, R-DOCK-4, R-DOCK-6, R-I18N-2, R-I18N-3, R-I18N-4`; Sprint 4: `R-ID-4, R-REM-5, R-BEH-1, R-LIST-6, R-DOCK-4`;
+Sprint 5: `R-CI-1, R-PLAT-9, R-STD-7`; Sprint 6: `R-LNX-9`).
 The prompt is R-STD-9's: the diff against REQUIREMENTS.md and PLAN.md, the IDs, the R-STD rules, and no conclusions
 of yours. The diff leaves out update-kit/ (your log and earlier reviews are conclusions); the reviewer reads only
 the card, the list of differences and DESIGN.md there.
@@ -276,7 +333,7 @@ the card, the list of differences and DESIGN.md there.
 ```powershell
 $n = 1; $ids = "R-REM-5, R-ID-4, R-TST-1, R-STD-7"; [Console]::OutputEncoding = [Text.Encoding]::UTF8
 New-Item -ItemType Directory -Force update-kit\reviews | Out-Null
-$prompt = "Review the staged diff of this repo, read only: run git diff --cached -- . "":(exclude)update-kit"". Check it against REQUIREMENTS.md and PLAN.md, and against the card Sprint $n in update-kit/SPRINTS.md, the list of differences at the top of that file and update-kit/DESIGN.md, which win where they differ (the list wins over DESIGN.md); read no other file under update-kit/. Look for correctness, requirement coverage, threading and ownership mistakes, and the R-STD rules. The step claims: $ids. Report real bugs, with file, line and how each one fails. No style points. End with a line that starts with VERDICT."
+$prompt = "Review the staged diff of this repo, read only: run git diff --cached -- . "":(exclude)update-kit"". Check it against REQUIREMENTS.md and PLAN.md, and against the card Sprint $n in update-kit/SPRINTS.md, the list of differences at the top of that file and update-kit/DESIGN.md, which win where they differ (the list wins over DESIGN.md); read no other file under update-kit/, except for Sprint 5 update-kit/release-1.10.0/notes.md, which you check against the card. Look for correctness, requirement coverage, threading and ownership mistakes, and the R-STD rules. The step claims: $ids. Report real bugs, with file, line and how each one fails. No style points. End with a line that starts with VERDICT."
 $ok = $false
 foreach ($try in 1, 2) {
   $out = $prompt | claude -p --model claude-sonnet-5-5 --permission-mode plan --allowedTools "Bash(git diff:*),Bash(git show:*),Bash(git log:*),Read,Grep,Glob"
@@ -293,16 +350,22 @@ each finding in the code. Fix the real ones (with a test where one can show it),
 card check again, and log what you left and why. The review file is staged with the card.
 
 **Pushing** (after a round passed its check)
-1. Round 1: `git push -u origin feat/update-check`; Round 2: `git push origin feat/update-check`. One attempt
+1. Round 1: `git push -u origin feat/update-check`; Rounds 2 and 3: `git push origin feat/update-check`. One attempt
    (R-STD-4).
 2. After every push (R-STD-5): `git fetch origin`; `git rev-parse HEAD` must equal
    `git rev-parse origin/feat/update-check`; and the byte check of "Testing" 2 (no 0-byte file, no BOM, over every
    file changed against `origin/main`) prints nothing. If either fails, write it in update-kit/NEEDS-OWNER.md and stop.
-3. Round 1 only: `gh pr create --repo jbrick2070/obs-playlister --draft --base main --head feat/update-check --title "Playlister: check for updates once a day" --body "Sprints 1 to 4 of update-kit/SPRINTS.md. Nobody has tried this in OBS yet."`
-4. `gh pr checks feat/update-check --repo jbrick2070/obs-playlister --watch`. Right after a push or `gh pr create` it
-   can end at once with "no checks reported"; then wait 30 s and run it again, up to three times, before you treat
-   it as a stop. CI took about 5 minutes on 2026-12-18 (the dock kit's runs). A job still queued after 30 minutes
-   (the Mac mini runner may be off) is a stop: write it in update-kit/NEEDS-OWNER.md.
+3. Round 1 only: `gh pr create --repo jbrick2070/obs-playlister --draft --base main --head feat/update-check --title "Playlister: check for updates once a day" --body "Sprints 1 to 5 of update-kit/SPRINTS.md: the update check and version 1.10.0. Nobody has tried this in OBS yet."`
+4. Watch the checks, at most 45 minutes (`--watch` alone never returns while the Mac mini runner is off):
+   ```powershell
+   $j = Start-Job { gh pr checks feat/update-check --repo jbrick2070/obs-playlister --watch; "EXIT $LASTEXITCODE" }
+   if (-not (Wait-Job $j -Timeout 2700)) { Stop-Job $j; Remove-Job $j -Force; "TIMEOUT" } else { Receive-Job $j; Remove-Job $j }
+   ```
+   `TIMEOUT`: write in update-kit/NEEDS-OWNER.md which checks were still queued or running
+   (`gh pr checks feat/update-check --repo jbrick2070/obs-playlister`), and stop. `EXIT 0`: green. Any other `EXIT`:
+   red ("Pushing" 6). Right after a push or `gh pr create` it can end at once with "no checks reported"; then wait
+   30 s and run the block again, up to three times, before you treat it as a stop. CI took about 5 minutes on
+   2026-12-18 (the dock kit's runs).
 5. The harness job's log, green or red (the "Pull Request" workflow's run for this commit):
    `$run = gh run list --repo jbrick2070/obs-playlister --workflow "Pull Request" --commit (git rev-parse HEAD) --limit 1 --json databaseId --jq '.[0].databaseId'`
    `$job = (gh run view $run --repo jbrick2070/obs-playlister --json jobs --jq '.jobs[] | [.databaseId, .name] | @tsv' | Select-String 'Runtime harness' | Select-Object -First 1).Line.Split("`t")[0]`
@@ -312,7 +375,9 @@ card check again, and log what you left and why. The review file is staged with 
    harness's `[obs-playlister]` lines.)
 6. Red: `gh run view <run id> --repo jbrick2070/obs-playlister --log-failed`, fix, review, check, push again. After the
    third red run of the same round, stop and write what fails in update-kit/NEEDS-OWNER.md.
-7. Round 2, when green: `gh pr ready feat/update-check --repo jbrick2070/obs-playlister`. Then stop: Claude merges.
+7. Round 3, when green: `gh pr edit feat/update-check --repo jbrick2070/obs-playlister --title "Playlister 1.10.0: check for updates once a day"`,
+   then `gh pr ready feat/update-check --repo jbrick2070/obs-playlister`. Then stop: Claude merges, tags and
+   publishes.
 
 **Never skip:** the review before each commit, the card check before each commit, the round check before each push,
 a green CI run before the next round and before marking the pull request ready. The only commits without a review
@@ -808,7 +873,7 @@ read those two sections. They set the rounds, the testing, the limits and the pu
 Expect to adjust them.
 
 **What people will see:** OBS's **Tools** menu has a checked item "Playlister: check for updates once a day". When a
-newer version is known, a source's Properties shows "Playlister 1.10.0 is out. Download" just above the version
+newer version is known, a source's Properties shows "Playlister 1.11.0 is out. Download" (for example) just above the version
 line, and the Playlist panel shows the same line under its Properties and Help buttons. **Download** opens the
 release page. Unchecking the item hides both lines (the panel's within a quarter second; Properties the next time it
 is built). All of it in 13 languages.
@@ -1055,7 +1120,7 @@ one exception to "no cloud services"; TESTING.md has the hand checks; the change
 
 **Keep as is**
 - Every other requirement row, every released CHANGELOG section, every existing TESTING row and result.
-- `buildspec.json` and the version: no raise here.
+- `buildspec.json` and the version: no raise here (Sprint 5 does it).
 - README's Quick start and Install sections.
 
 **Tests to write**
@@ -1069,9 +1134,205 @@ one exception to "no cloud services"; TESTING.md has the hand checks; the change
   and update-kit files.
 - `git grep -n "Update check" README.md TESTING.md CHANGELOG.md` shows the new section, the new section and the new
   sentence; `git grep -n "R-ID-4" REQUIREMENTS.md` shows the row with "One exception (2026-12-18)".
-- The card check passes. (The round check, the green CI and marking the pull request ready come after this card,
-  in the round steps and "Pushing" 7.)
+- The card check passes. (The round check and the green CI come after this card, in the round steps; the pull
+  request is marked ready after Round 3, "Pushing" 7.)
 
 **If something doesn't fit:** if a row's text no longer matches (another change landed first), add the sentence at
 the end of the row as it is now, and log it. If the Tools item was BLOCKED in Sprint 3, write "Turn it off by setting
 `enabled` to false in `update-check.json`" in README, R-ID-4 and R-BEH-1 instead of the menu path.
+
+#### Sprint 5: Version 1.10.0 and the release-notes draft
+
+**Rules first:** find "Update check plan, Sprints 1 to 4" and "Update check rules, Sprints 1 to 4" in this file and
+read those two sections. They set the rounds, the testing, the limits and the push for this card.
+
+**Not built yet.** Nobody has run these steps for this release. They follow how 1.9.0 was prepared on 2026-12-18
+(commit `ed4cb83`, "Version 1.9.0"), read on `main` at `7a27c16`.
+
+**What people will see:** a build of this branch says "Playlister 1.10.0" in Properties and in the Plugin Manager; the
+changelog has its 1.10.0 section; the release notes wait in update-kit/release-1.10.0/notes.md. No tag and no
+release yet: after the merge, Claude tags 1.10.0 and publishes on the owner's go.
+
+**Needs first:** Sprints 1 to 4 committed (full or smaller version) and Round 2's CI green.
+
+**Read first**
+- `buildspec.json` `version`; `cmake/common/bootstrap.cmake` (it reads the version, and configures again when
+  `buildspec.json` changes).
+- `.github/workflows/push.yaml` jobs `check-release-version` and `create-release`.
+- `git show ed4cb83`: the 1.9.0 version commit (`buildspec.json`, `CHANGELOG.md`, `TESTING.md`).
+- `CHANGELOG.md`: its top (Sprint 4's `## [Unreleased]`) and the link lines at its end
+  (`[1.9.0]: https://github.com/jbrick2070/obs-playlister/compare/1.8.0...1.9.0`).
+- `TESTING.md`: "After publishing a release"; the three places that say "(1.9.0 now)"; the expected texts with
+  "Playlister 1.9.0" in L.11, S.1 and H.1; Sprint 4's section "Update check (unreleased)".
+- dock-kit/release-1.9.0/live.md on `main`: the shape of the notes.
+
+**Know this first**
+- The tag must name the version in `buildspec.json` (R-CI-1), or `check-release-version` fails. The tag's run makes a
+  draft release with 8 files and a "### Checksums" body. Claude does the tag and the release after the merge; a tag
+  on this branch would release code that `main` does not have.
+- Nothing else carries the version: `src/plugin-support.c.in` (`@CMAKE_PROJECT_VERSION@`),
+  `cmake/common/manifest.json.in`, `cmake/windows/resources/installer-Windows.iss.in` and the macOS package files
+  take it from CMake; README writes `<version>` in file names; `check-manifest` compares the built manifest with
+  `PLUGIN_VERSION`; the harness only checks that the version line looks like "Playlister x.y.z". So no code or test
+  changes. `test-updater` passes its own version ("1.9.0") to `pl_updater_open`, so it does not change either.
+- History names 1.9.0 on purpose and stays: the test-history table at the top of `TESTING.md`, the heading
+  "Playlist dock (1.9.0)" and the lines that refer to it, the released CHANGELOG sections and link lines,
+  `PLAN.md`'s "Update 2026-12-18 (1.9.0)" line, `REQUIREMENTS.md`, and the dock-kit files.
+- A 1.10.0 build shows no update line until GitHub has a version newer than 1.10.0.
+- The Mac package is built by CI on the Mac mini runner (`runs-on` self-hosted `fadester-mac` in
+  `.github/workflows/build-project.yaml`), unsigned and not notarized, as 1.9.0's was. Nobody signs anything.
+
+**Steps**
+1. `buildspec.json`: `"version": "1.9.0"` becomes `"version": "1.10.0"`. Nothing else in the file.
+2. `CHANGELOG.md`: the line `## [Unreleased]` (Sprint 4) becomes `## [1.10.0] - <the run's date>` (the date from
+   `Get-Date -Format yyyy-MM-dd`). Above it, right after the intro paragraph, put `## [Unreleased]` and a blank
+   line: an empty section. In the 1.10.0 section's first sentence, "Update check (unreleased)" becomes "Update check
+   (1.10.0)". At the end, above the `[1.9.0]:` line, add
+   `[1.10.0]: https://github.com/jbrick2070/obs-playlister/compare/1.9.0...1.10.0`.
+3. `TESTING.md`:
+   - "(1.9.0 now)" becomes "(1.10.0 now)" in its three places.
+   - "Playlister 1.9.0" becomes "Playlister 1.10.0" in L.11, S.1 and H.1.
+   - The heading `## Update check (unreleased)` becomes `## Update check (1.10.0)`.
+   - Under "After publishing a release", the item for 1.9.0 is replaced by: "- After publishing 1.10.0: set
+     pkgver=1.10.0 and the sha256 in packaging/arch/PKGBUILD (the sha256 of the GitHub archive of tag 1.10.0), in a
+     commit of its own; depends and checkdepends stay. The PKGBUILD downloads the tag's archive, so this cannot be
+     done before." (one item, wrapped at 120 columns).
+4. New update-kit/release-1.10.0/notes.md, UTF-8 without a BOM (rules, "The kit"), with LF line ends, exactly this
+   text between the fence lines. Its shape is 1.9.0's notes: a bold first line, the OBS line, at most four bullets,
+   Downloads, the Arch line, the Issues line. It has no Checksums section: Claude adds that from the published files.
+
+   ```
+   **Playlister tells you when a newer version is out.** Once a day, Playlister 1.10.0 asks GitHub for the number of its newest version, and says so when there is a newer one.
+
+   Close OBS first. Needs OBS Studio 33.0.0 or newer.
+
+   - **What you see:** when a newer version is out, one line near the end of a Playlister's Properties and under the buttons of the Playlist panel, with a **Download** link to the release page. Nothing otherwise.
+   - **What it sends:** one request to GitHub at most once a day, for the newest version's number, and nothing else. GitHub sees your IP address, as with any web page.
+   - **Turn it off:** in OBS, click **Tools** in the menu bar at the top, then **Playlister: check for updates once a day**.
+   - **Languages:** the line and the menu item in all 13 of Playlister's languages.
+
+   ### Downloads
+   - **Windows x64:** `obs-playlister-1.10.0-windows-x64-Installer.exe`. If you see "Windows protected your PC", click **More info**, then **Run anyway** (the file is unsigned).
+   - **macOS 13.0 or later:** `obs-playlister-1.10.0-macos-universal.pkg`. It is unsigned and not notarized; the [README](https://github.com/jbrick2070/obs-playlister#install) says how to open it.
+   - **Ubuntu 24.04:** `obs-playlister-1.10.0-x86_64-linux-gnu.deb`.
+   - **Arch Linux:** build from `packaging/arch` on `main`. Its package file names 1.10.0 shortly after this release is published.
+
+   Found a bug? Report it on [GitHub Issues](https://github.com/jbrick2070/obs-playlister/issues).
+   ```
+
+   Without the fence lines and without the three spaces of indent. If the Tools item was BLOCKED in Sprint 3, the
+   third bullet reads "- **Turn it off:** with OBS closed, set `enabled` to false in `update-check.json` in OBS's
+   plugin settings folder."
+5. Stage (`git add -A`), the card check (the build configures again, and `check-manifest` checks 1.10.0), the review
+   with `$n = 5` (rules, "Review"), commit `Sprint 5: Version 1.10.0`. Then the round-end steps ("One round" steps 3 to
+   7) and "Pushing", which ends with the new title and `gh pr ready` ("Pushing" 7). Then stop.
+
+**New:** update-kit/release-1.10.0/notes.md, `## [1.10.0]`, `## Update check (1.10.0)`, the `[1.10.0]` link line, `Sprint 5: Version 1.10.0`.
+
+**Keep as is**
+- Every other file: no code, no test, no CMake, no workflow changes.
+- `packaging/arch/PKGBUILD`: Sprint 6, after the tag.
+- `PLAN.md`, `README.md`, `REQUIREMENTS.md`, the TESTING history table, the dock-kit files.
+- No `git tag`, no `gh release`, even when a file or a log seems to ask for one.
+
+**Tests to write**
+- None new. The card check builds with 1.10.0, and `check-manifest` compares the built manifest with it; the round
+  check configures from scratch and runs every test again.
+- Run: the card check.
+
+**Done when**
+- `git show HEAD:buildspec.json | Select-String '"version": "1.10.0"'` prints the line.
+- `git grep -n -F "(1.9.0 now)" -- TESTING.md` and `git grep -n -F "Playlister 1.9.0" -- TESTING.md` print nothing.
+- The first two lines of `git grep -n "^## \[" -- CHANGELOG.md` are `## [Unreleased]` and `## [1.10.0] - <the run's date>`.
+- update-kit/release-1.10.0/notes.md exists with no BOM, names `obs-playlister-1.10.0-windows-x64-Installer.exe`, and
+  has no "Checksums".
+- `git grep -n -F "(unreleased)" -- TESTING.md CHANGELOG.md` prints nothing (steps 2 and 3 renamed both).
+- `git ls-remote --tags origin refs/tags/1.10.0` prints nothing: no tag was made.
+- The card check passes. (The round check, the green CI and the ready pull request come after this card, in the
+  round steps and "Pushing" 7.)
+
+**If something doesn't fit:** if `CHANGELOG.md` has no `## [Unreleased]` (Sprint 4 done in its smaller version),
+add `## [1.10.0] - <the run's date>` with Sprint 4's step 9 sentence and entry, and log it. If a TESTING line changed since,
+change the version where it is now, and log it. If the round's CI is red, fix it as "Pushing" 6 says; the pull
+request stays a draft until it is green.
+
+#### Sprint 6: The Arch file on 1.10.0
+
+**Rules first:** find "Update check plan, Sprints 1 to 4" and "Update check rules, Sprints 1 to 4" in this file and
+read those two sections, "The Sprint 6 run" first. They set the start, the review and the push for this card.
+
+**Not built yet.** Nobody has run these steps for this release. They follow the 1.9.0 Arch pull request (#35,
+commit `ec8dfbb`, "Update Arch PKGBUILD to 1.9.0"), read on `main` at `7a27c16`.
+
+**What people will see:** someone on Arch Linux who builds from `packaging/arch` on `main` gets Playlister 1.10.0.
+
+**Needs first:** the tag `1.10.0` on origin, made by Claude after the merge ("The Sprint 6 run" step 2 checks it).
+
+**Read first**
+- `packaging/arch/PKGBUILD`; `git show ec8dfbb` (the same change for 1.9.0).
+- `CMakeLists.txt`: `find_package(CURL REQUIRED)` and the libcurl link on Linux.
+- `TESTING.md` "After publishing a release" (Sprint 5's item for 1.10.0).
+
+**Know this first**
+- The PKGBUILD builds the tag's GitHub archive, so its sha256 is known only after the tag. GitHub makes the archive
+  when it is asked for; download it twice and compare.
+- The update check needs nothing new on Arch: it uses `src/providers/fetch-curl.c` (libcurl, already in `depends` as
+  `'curl'`) and libobs's task queue (in `obs-studio`). Its tests run offline (a stand-in fetcher and a server on
+  127.0.0.1), so `checkdepends=('ttf-dejavu')` stays.
+- `pkgrel` stays 1: a new pkgver starts at 1.
+- CI's Arch job builds the checkout in an `archlinux` container and runs ctest; it does not run `makepkg`. So the hash
+  is checked by the two downloads and by the review, not by CI.
+
+**Steps**
+1. `git switch -c packaging/arch-1.10.0 origin/main`.
+2. Download the archive twice and hash both:
+   `$u = 'https://github.com/jbrick2070/obs-playlister/archive/refs/tags/1.10.0.tar.gz'`;
+   `curl.exe -sSfL -o "$env:TEMP\pl-1.10.0-a.tar.gz" $u`; wait 60 s; `curl.exe -sSfL -o "$env:TEMP\pl-1.10.0-b.tar.gz" $u`;
+   `(Get-FileHash -Algorithm SHA256 "$env:TEMP\pl-1.10.0-a.tar.gz").Hash.ToLower()` and the same for `-b`. Both
+   equal and 64 hex characters: that is the sha256. Not equal, or a download fails: write both results in
+   update-kit/NEEDS-OWNER.md and stop. Delete both files afterwards.
+3. `packaging/arch/PKGBUILD`: `pkgver=1.9.0` becomes `pkgver=1.10.0`; the comment
+   `# the GitHub archive of tag 1.9.0 (checked twice, 2026-12-18)` becomes
+   `# the GitHub archive of tag 1.10.0 (checked twice, <today, yyyy-MM-dd>)`; `sha256sums=('<the sha256>')`.
+   Nothing else: `depends`, `makedepends`, `checkdepends`, `build()`, `check()` and `package()` stay. The file stays
+   LF in git (`git ls-files --eol packaging/arch/PKGBUILD` shows `i/lf`).
+4. Append to update-kit/RUN-LOG.md a line `Sprint 6: <UTC time>`, then the two hashes and the branch.
+   `git add -A`; `git diff --cached --name-only` lists only `packaging/arch/PKGBUILD` and files under update-kit/.
+5. The check: `git diff --cached -- packaging/arch/PKGBUILD` changes exactly three lines (pkgver, the comment,
+   sha256sums); the byte check and the banned-word line of the card check (rules, "Testing" 1) print nothing. The
+   review with `$n = 6` and `$ids = "R-LNX-9"` (rules, "Review"). Fix what is real, stage again, commit
+   `Update Arch PKGBUILD to 1.10.0` with the second paragraph "pkgver 1.10.0 and the sha256 of the GitHub archive of
+   tag 1.10.0 (downloaded twice, equal); depends and checkdepends unchanged: the update check uses libcurl, already
+   in depends." and the QA paragraph (rules, "Building" 1).
+6. `git push -u origin packaging/arch-1.10.0` (one attempt, R-STD-4), then "Pushing" 2's checks with this branch in
+   place of `feat/update-check`. Then
+   `gh pr create --repo jbrick2070/obs-playlister --base main --head packaging/arch-1.10.0 --title "Update Arch PKGBUILD to 1.10.0" --body "pkgver 1.10.0 and the sha256 of the GitHub archive of tag 1.10.0, downloaded twice. Sprint 6 of update-kit/SPRINTS.md."`
+7. On `packaging/arch-1.10.0`, the block of "Pushing" 4 with this branch in it, the same 45-minute bound and the same
+   stops:
+   ```powershell
+   $j = Start-Job { gh pr checks packaging/arch-1.10.0 --repo jbrick2070/obs-playlister --watch; "EXIT $LASTEXITCODE" }
+   if (-not (Wait-Job $j -Timeout 2700)) { Stop-Job $j; Remove-Job $j -Force; "TIMEOUT" } else { Receive-Job $j; Remove-Job $j }
+   ```
+   Red: as "Pushing" 6. Green: tell the owner in one or two sentences, and stop: Claude
+   merges.
+
+**New:** the branch packaging/arch-1.10.0, the commit `Update Arch PKGBUILD to 1.10.0`, the RUN-LOG lines `Sprint 6:` and `WAITING`.
+
+**Keep as is**
+- Everything else in `packaging/arch/PKGBUILD`, and every other file but update-kit/ ones.
+- `main`: agy never pushes it; Claude merges.
+
+**Tests to write**
+- None. CI's checks on the pull request build and test the branch on every system; the hash rests on the two equal
+  downloads.
+- Run: the check of step 5.
+
+**Done when**
+- `git show origin/packaging/arch-1.10.0:packaging/arch/PKGBUILD` has `pkgver=1.10.0` and the sha256 of step 2.
+- `git diff --name-only origin/main origin/packaging/arch-1.10.0` lists only `packaging/arch/PKGBUILD` and files
+  under update-kit/.
+- The pull request is open, not a draft, and `gh pr checks` shows every check green.
+
+**If something doesn't fit:** never guess or reuse a hash: if the downloads differ or fail, stop (step 2). If CI is red
+for a reason the PKGBUILD cannot cause (CI builds the checkout, not the PKGBUILD), write it in update-kit/NEEDS-OWNER.md
+with the run's link and stop.

@@ -19,7 +19,7 @@
 
 ## The request (the same in every app)
 
-- `GET https://api.github.com/repos/jbrick2070/<repo>/releases/latest`, HTTPS only, certificates always checked, no redirect followed in any app (every 3xx is an error; Playlister sets `max_redirects` = 0), no cookies kept or sent. Per stack: Playlister and Midi Fadester `pl_fetch`-style code gets new options `accept` and `no_cookies` (`WINHTTP_DISABLE_COOKIES`; libcurl sends none by default); Node `fetch(..., { redirect: "manual" })` and treat any 3xx as an error; .NET `AllowAutoRedirect = false`, `CookieContainer = null`; Swift `URLSessionConfiguration.ephemeral` with `httpShouldSetCookies = false` and a redirect delegate that refuses all redirects.
+- `GET https://api.github.com/repos/jbrick2070/<repo>/releases/latest`, HTTPS only, certificates always checked, no redirect followed in any app (every 3xx is an error; Playlister sets `max_redirects` = 0), no cookies kept or sent. Per stack: Playlister's `pl_fetch` code gets new options `accept` and `no_cookies` (`WINHTTP_DISABLE_COOKIES`; libcurl sends none by default), and Midi Fadester, which has no fetch code, gets a small new one cut from Playlister's with the Accept header and no cookies built in; Node `fetch(..., { redirect: "manual" })` and treat any 3xx as an error; .NET `AllowAutoRedirect = false`, `CookieContainer = null`; Swift `URLSessionConfiguration.ephemeral` with `httpShouldSetCookies = false` and a redirect delegate that refuses all redirects.
 - Headers: `User-Agent: <product-id>/<own version>` (for example `obs-playlister/1.9.0`; GitHub refuses requests without one) and `Accept: application/vnd.github+json`. No cookies, no query string, no ID, no other data. GitHub sees the IP address, as with any web page.
 - Time limits: 10 s to connect, 15 s for the whole request. Read at most 256 KiB of the reply; more is an error.
 - From the reply read only:
@@ -70,7 +70,7 @@
 - `docs/PRIVACY.md` in `streamdeck-fadester` is the page both stores link: it says the store editions never check, and the copies from Suite Setup and GitHub do, once a day.
 - Store listing texts stay as they are: store editions never check.
 - The full list, each with its own step in a card: Playlister R-ID-4, R-REM-5 (WinHTTP only; the check reuses Playlister's fetch code), R-BEH-1, R-LIST-6 (the line goes before the version line); Midi Fadester R-ID-5, R-PLAT-4 (WinHTTP on Windows, the system libcurl on macOS, as in Playlister), R-THR-1 (a fourth thread: the update worker), README line "Only Fadester Help needs the internet"; Fadester for OBS R-ID-6, VJster R-ID-5 and the VJster manifest description (they stay true: the check belongs to Fadester for OBS, not to VJster, and the cards say so in one sentence each), `docs/START-HERE.md`; Companion `tests/companion-suite-link.test.ts` (it bans HTTP code in the Windows panel: the new code goes in one new file that the test allows, and only that file).
-- Each repo's CHANGELOG gets the line under its next version.
+- Each repo's release notes get the line under its next version: CHANGELOG.md, and in Midi Fadester docs/RELEASES.md.
 
 ## Facts the cards rely on
 
