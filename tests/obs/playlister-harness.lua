@@ -232,6 +232,26 @@ local function play_selected(value)
 	obs.obs_properties_destroy(props)
 end
 
+-- the source's play_item proc (R-DOCK): plays the item an identity names; returns played and stale
+local function play_item(identity)
+	local cd = obs.calldata_create()
+	obs.calldata_set_string(cd, "identity", identity)
+	obs.proc_handler_call(obs.obs_source_get_proc_handler(src), "play_item", cd)
+	local played = obs.calldata_bool(cd, "played")
+	local stale = obs.calldata_bool(cd, "stale")
+	obs.calldata_destroy(cd)
+	return played, stale
+end
+
+-- the source's apply_waiting proc (R-DOCK): the request of Apply waiting changes; returns how many changes waited
+local function apply_waiting()
+	local cd = obs.calldata_create()
+	obs.proc_handler_call(obs.obs_source_get_proc_handler(src), "apply_waiting", cd)
+	local waiting = obs.calldata_int(cd, "waiting")
+	obs.calldata_destroy(cd)
+	return waiting
+end
+
 -- whether a file exists (the handle opened to find out is closed again)
 local function exists(path)
 	local file = io.open(path, "rb")
@@ -952,6 +972,15 @@ step("resume by uuid and key", 1000, 15000, function() return st() == PLAYING an
 		(media_next_count - before))
 	check("a stale choice resets Select File to No File Selected", setting_string("select_file") == "0",
 		setting_string("select_file"))
+	-- R-DOCK: play_item answers the same identities as stale, and plays nothing
+	local played, stale = play_item(K("media:2:2.MP4"))
+	check("play_item with an item that is not there answers stale and plays nothing", not played and stale and
+		dur() == D[3] and media_next_count == before, tostring(played) .. " " .. tostring(stale) .. ", " ..
+		status() .. ", media_next " .. (media_next_count - before))
+	played, stale = play_item("media:0:")
+	check("play_item with a folder row's own identity answers stale and plays nothing", not played and stale and
+		dur() == D[3] and media_next_count == before, tostring(played) .. " " .. tostring(stale) .. ", " ..
+		status() .. ", media_next " .. (media_next_count - before))
 end)
 
 step("stale choice", 1000, 1000, nil, function()
@@ -1247,6 +1276,9 @@ step("a new file waits", 5000, 5000, nil, function()
 	obs.obs_properties_destroy(props)
 	check("Apply waiting changes is answered in Status", answer == "1: folder - 5 files; 1 change waiting\n" ..
 		"The waiting changes are being applied. Press Refresh to see the list.", answer)
+	-- R-DOCK: the proc sets the same flag as the button; the release is not drained before this step returns
+	local waiting = apply_waiting()
+	check("apply_waiting reports the one waiting change", waiting == 1, tostring(waiting))
 end)
 
 local function lists_new_file()
@@ -1257,6 +1289,17 @@ step("waiting changes applied", 500, 10000, lists_new_file, function()
 		st() == PLAYING and dur() == mark.duration_before_apply and tm() > mark.before_apply,
 		select_file_values() .. ", " .. status() .. " before=" .. mark.before_apply)
 	check_status("once applied, the status block has no change waiting", "1: folder - 6 files", 0)
+	local waiting = apply_waiting()
+	check("apply_waiting reports none when nothing waits", waiting == 0, tostring(waiting))
+	local played, stale = play_item(K("media:1:6.MP4"))
+	check("play_item plays an item by its identity", played and not stale, tostring(played) .. " " .. tostring(stale))
+end)
+
+step("play item by identity", 500, 15000, function()
+	return current_file_name():find("/6.mp4", 1, true) ~= nil and st() == PLAYING
+end, function()
+	check("the item play_item named plays", current_file_name():find("/6.mp4", 1, true) ~= nil and st() == PLAYING,
+		current_file_name() .. ", " .. status())
 	remove_source()
 end)
 

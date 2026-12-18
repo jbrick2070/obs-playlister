@@ -61,6 +61,7 @@ target_sources(
     src/obs/playlister-source.h
     src/obs/vendor.h
     src/obs/vendor.c
+    src/obs/dock-feed.h
     src/obs/help-url.h
     src/obs/help-url.c
     src/obs/help-open.h
@@ -78,6 +79,8 @@ target_sources(
     src/core/child-settings.c
     src/core/command-queue.h
     src/core/command-queue.c
+    src/core/dock-model.h
+    src/core/dock-model.c
     src/core/entry.h
     src/core/entry-list.c
     src/core/filter.h

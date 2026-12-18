@@ -8,4 +8,8 @@ per picture in `screens\`, and anything you did differently from a card.
 
 ## Before Round 1
 
-(The check on the untouched branch at 946a6f1: what already fails.)
+Branch `release/1.9.0` cut from origin/main `ab3db09` (first parent `946a6f1`), case 1 of the start prompt.
+
+The check on the untouched branch: configure, the build (no compiler warnings), ctest (52 of 52 passed, no dock tests
+yet) and the install passed. Its format step failed only on Sprint 1's new files, which I had started writing while it
+ran (it scans untracked files); nothing of the untouched tree fails.

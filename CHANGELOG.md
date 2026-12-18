@@ -4,6 +4,13 @@ All notable changes to Playlister are listed here, newest first. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 version numbers are the ones in `buildspec.json`.
 
+## [Unreleased]
+
+### Added
+
+- Two procs on each source for controllers and scripts: `play_item` plays an item by its identity, and
+  `apply_waiting` applies the changes a frozen list keeps and says how many waited (docs/CONTROLLERS.md).
+
 ## [1.8.0] - 2026-12-17
 
 Fixes found by reading the code and by running the plugin on a windowless OBS 33.0 (2026-12-17). None of it has been

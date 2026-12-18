@@ -104,6 +104,16 @@ obs_playlister_add_test(test-source-size test-source-size.c "${_core}/source-siz
 obs_playlister_add_test(test-standstill test-standstill.c "${_core}/standstill.c")
 # Playlists (R-REM-1): URL and path resolution, M3U and PLS against fixtures
 obs_playlister_add_test(test-url test-url.c "${_core}/url.c")
+# What the Playlist dock shows: its lines, times and progress (R-DOCK)
+obs_playlister_add_test(
+  test-dock-model
+  test-dock-model.c
+  "${_core}/dock-model.c"
+  "${_core}/url.c"
+  "${_core}/keys.c"
+  "${_core}/sort.c"
+  "${_core}/natural.c"
+)
 # User-visible text by locale key, with English when no locale is loaded, and placeholders (R-I18N-1, R-I18N-2)
 obs_playlister_add_test(test-text test-text.c "${_core}/text.c")
 # The Help button (design v2 A6): the suite's shared language vectors, the page URL, and on macOS and Linux the

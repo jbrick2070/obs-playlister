@@ -235,7 +235,8 @@ What changed in each version: [CHANGELOG.md](CHANGELOG.md). The design: [PLAN.md
 What a source plays now and what comes next can be read without the Properties window, so a controller key can
 show it; only names are published, never paths. Playlister registers the obs-websocket vendor `obs-playlister`
 (request `get_now_next`, event `now_next_changed`), and each source has the proc `get_now_next`, the signal
-`playlister_now_next` and the proc `select_index`. Every field and an example: [docs/CONTROLLERS.md](docs/CONTROLLERS.md).
+`playlister_now_next` and the procs `select_index`, `play_item` and `apply_waiting`. Every field and an example:
+[docs/CONTROLLERS.md](docs/CONTROLLERS.md).
 
 ## Building
 

@@ -118,6 +118,7 @@ struct media_playlist_source {
 	 * when it did. now_next_told is what they were last told (video_tick only). */
 	volatile bool now_next_dirty;
 	char *now_next_told;
+	volatile long list_revision; /* bumped when the lines of the Play item list change (the dock re-reads them) */
 
 	struct shuffler shuffler;
 	bool shuffle;
