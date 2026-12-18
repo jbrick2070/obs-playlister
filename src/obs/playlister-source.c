@@ -19,6 +19,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 
 #include "playlister-source.h"
 
+#include <stdlib.h>
 #include <time.h>
 
 #include "core/filter.h"
@@ -29,6 +30,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include "core/sort.h"
 #include "core/source-size.h"
 #include "core/url.h"
+#include "dock-feed.h"
 #include "providers/fold-key.h"
 #include "vendor.h"
 
@@ -327,6 +329,13 @@ static inline void mark_now_next_dirty(struct media_playlist_source *mps)
 	os_atomic_set_bool(&mps->now_next_dirty, true);
 }
 
+/* The lines of the Play item list changed (a row, an item, a failure mark): the dock reads them again (R-DOCK). Not set
+ * on an item load, which changes none of them. */
+static inline void mark_list_changed(struct media_playlist_source *mps)
+{
+	os_atomic_inc_long(&mps->list_revision);
+}
+
 /* Keeps the playing folder item's identity (R-KEY-1) to find it again after a rescan; a file row or no item keeps
  * none. The caller holds the list lock. */
 static void remember_item(struct media_playlist_source *mps, const struct media_file_data *item)
@@ -402,6 +411,7 @@ static void mark_failed(struct media_playlist_source *mps, const struct media_fi
 					    pl_startup_is_slow(item->path, item->is_url, pl_path_on_network_drive));
 	if (!mark->for_good)
 		pl_retry_put_off(&mark->retry, (int64_t)(os_gettime_ns() / 1000000));
+	mark_list_changed(mps);
 }
 
 /* The item played: what it did before no longer counts (R-UP-92) */
@@ -410,12 +420,15 @@ static void unmark(struct media_playlist_source *mps, const struct media_file_da
 	struct failure_mark *mark = find_mark(mps, item);
 	if (!mark)
 		return;
+	mark_list_changed(mps);
 	bfree(mark->key);
 	da_erase_item(mps->failed, mark);
 }
 
 static void clear_failures(struct media_playlist_source *mps)
 {
+	if (mps->failed.num)
+		mark_list_changed(mps);
 	for (size_t i = 0; i < mps->failed.num; i++)
 		bfree(mps->failed.array[i].key);
 	da_free(mps->failed);
@@ -2621,6 +2634,7 @@ static void apply_snapshot(void *owner, struct pl_snapshot *snapshot)
 	log_row_status(mps, row, row_index);
 	/* the row's items or its status changed: what comes next, or the worst status, may have */
 	mark_now_next_dirty(mps);
+	mark_list_changed(mps);
 	pthread_mutex_unlock(&mps->mutex);
 	pl_snapshot_free(snapshot);
 }
@@ -3007,6 +3021,200 @@ static void tell_now_next(struct media_playlist_source *mps)
 	free_now_next(&reading);
 }
 
+/* The Playlist dock's reading of a source (dock-feed.h, R-DOCK) */
+
+static struct media_playlist_source *dock_source_data(obs_source_t *source)
+{
+	return pl_dock_is_playlister(source) ? obs_obj_get_data(source) : NULL;
+}
+
+bool pl_dock_is_playlister(obs_source_t *source)
+{
+	const char *id = source ? obs_source_get_unversioned_id(source) : NULL;
+	return id && strcmp(id, PL_SOURCE_ID) == 0;
+}
+
+long pl_dock_list_revision(obs_source_t *source)
+{
+	struct media_playlist_source *mps = dock_source_data(source);
+	return mps ? os_atomic_load_long(&mps->list_revision) : -1;
+}
+
+/* The changes the providers hold while the list is frozen (R-DIR-11). The caller holds the list lock. */
+static size_t waiting_changes(const struct media_playlist_source *mps)
+{
+	size_t waiting = 0;
+	for (size_t i = 0; i < mps->providers.num; i++) {
+		if (mps->providers.array[i].provider)
+			waiting += pl_provider_held_changes(mps->providers.array[i].provider);
+	}
+	return waiting;
+}
+
+bool pl_dock_read_now(obs_source_t *source, bool with_status, struct pl_dock_now *now)
+{
+	memset(now, 0, sizeof(*now));
+	struct media_playlist_source *mps = dock_source_data(source);
+	if (!mps)
+		return false;
+	struct dstr block = {0};
+	pthread_mutex_lock(&mps->mutex);
+	/* as read_now_next reads them */
+	const struct media_file_data *playing = mps->actual_media;
+	now->playing = playing ? item_name(playing) : bstrdup("");
+	if (playing && playing->parent) {
+		now->playing_row = playing->parent->index + 1;
+		now->playing_item = playing == &mps->playing_copy ? 0 : playing->index + 1;
+	} else if (playing) {
+		now->playing_row = playing->index + 1;
+	}
+	now->playing_evicted = playing && playing == &mps->playing_copy;
+	bool undecided = false;
+	const struct media_file_data *next = peek_next_locked(mps, &undecided);
+	now->next = next ? item_name(next) : bstrdup("");
+	now->next_decided = !undecided;
+	if (next && next->parent) {
+		now->next_row = next->parent->index + 1;
+		now->next_item = next->index + 1;
+	} else if (next) {
+		now->next_row = next->index + 1;
+	}
+	now->loop = mps->loop;
+	now->shuffle = mps->shuffle;
+	now->waiting = waiting_changes(mps);
+	if (with_status) {
+		now->has_status = true;
+		now->level = (enum pl_dock_level)build_status_block(mps, &block, NULL);
+	}
+	pthread_mutex_unlock(&mps->mutex);
+	if (with_status)
+		now->status = bstrdup(block.len && strcmp(block.array, " ") != 0 ? block.array : "");
+	dstr_free(&block);
+	return true;
+}
+
+static int compare_keys(const void *a, const void *b)
+{
+	return strcmp(*(const char *const *)a, *(const char *const *)b);
+}
+
+/* One raw line of the Play item list, as add_media_to_selection adds it. failed: the keys of the marks item_failed
+ * counts, sorted, so a line's mark is found by a binary search, not by a scan of every mark. The caller holds the list
+ * lock. */
+static void dock_add_line(struct pl_dock_list *list, const struct media_file_data *data, const char **failed,
+			  size_t failed_count)
+{
+	struct pl_dock_raw_line *line = &list->lines[list->count++];
+	memset(line, 0, sizeof(*line));
+	if (data->parent) {
+		line->row_uuid = bstrdup(data->parent->id);
+		line->occurrence = data->entry->occurrence;
+		line->key = bstrdup(data->entry->key);
+		line->row = data->parent->index + 1;
+		line->item = data->index + 1;
+	} else {
+		line->row_uuid = bstrdup(data->id);
+		line->row = data->index + 1;
+	}
+	if (data->entry && data->entry->title)
+		line->title = bstrdup(data->entry->title);
+	line->location = bstrdup(data->path);
+	bool is_failed = false;
+	if (failed_count) {
+		char *key = failure_key(data);
+		is_failed = bsearch(&key, failed, failed_count, sizeof(*failed), compare_keys) != NULL;
+		bfree(key);
+	}
+	line->flags = (is_failed ? PL_DOCK_FAILED : 0u) | (item_pending(data) ? PL_DOCK_PENDING : 0u);
+}
+
+bool pl_dock_read_list(obs_source_t *source, struct pl_dock_list *list)
+{
+	memset(list, 0, sizeof(*list));
+	struct media_playlist_source *mps = dock_source_data(source);
+	if (!mps)
+		return false;
+	pthread_mutex_lock(&mps->mutex);
+	size_t lines = 0;
+	for (size_t i = 0; i < mps->files.num; i++) {
+		const struct media_file_data *row = &mps->files.array[i];
+		if (!row->is_folder) {
+			lines++;
+			continue;
+		}
+		for (size_t j = 0; j < row->folder_items.num; j++)
+			lines += row->folder_items.array[j].entry != NULL;
+	}
+	list->lines = lines ? bzalloc(sizeof(*list->lines) * lines) : NULL;
+	/* the marks find_failure counts: kept for good, or waiting to be tried again */
+	const char **failed = mps->failed.num ? bmalloc(sizeof(*failed) * mps->failed.num) : NULL;
+	size_t failed_count = 0;
+	for (size_t i = 0; i < mps->failed.num; i++) {
+		const struct failure_mark *mark = &mps->failed.array[i];
+		if (mark->for_good || mark->retry.waiting)
+			failed[failed_count++] = mark->key;
+	}
+	if (failed_count > 1)
+		qsort(failed, failed_count, sizeof(*failed), compare_keys);
+	for (size_t i = 0; i < mps->files.num; i++) {
+		const struct media_file_data *row = &mps->files.array[i];
+		if (!row->is_folder) {
+			dock_add_line(list, row, failed, failed_count);
+			continue;
+		}
+		/* a folder row has no line of its own, and an item without an entry none either (R-UP-66) */
+		for (size_t j = 0; j < row->folder_items.num; j++) {
+			if (row->folder_items.array[j].entry)
+				dock_add_line(list, &row->folder_items.array[j], failed, failed_count);
+		}
+	}
+	pthread_mutex_unlock(&mps->mutex);
+	bfree((void *)failed);
+	return true;
+}
+
+/* void play_item(string identity, out bool played, out bool stale): plays the item an identity names (R-UP-20), as
+ * Play now does, without the Properties settings. stale: no item has that identity now; played false and stale false:
+ * the item is there but is still being written. Any thread. */
+static void play_item_proc(void *data, calldata_t *cd)
+{
+	struct media_playlist_source *mps = data;
+	const char *identity = NULL;
+	calldata_get_string(cd, "identity", &identity);
+	bool played = false;
+	bool stale = true;
+	if (identity && *identity) {
+		size_t media_index = 0;
+		size_t folder_item_index = 0;
+		pthread_mutex_lock(&mps->mutex);
+		/* looked up and played under one hold of the lock, so the list cannot change between */
+		stale = !find_selection(mps, identity, &media_index, &folder_item_index);
+		if (!stale)
+			played = select_index_locked(mps, media_index, folder_item_index);
+		pthread_mutex_unlock(&mps->mutex);
+	}
+	calldata_set_bool(cd, "played", played);
+	calldata_set_bool(cd, "stale", stale);
+	if (stale)
+		obs_log(LOG_INFO, "play_item: no item has that identity now; ignored");
+	if (played)
+		signal_media_next(mps);
+}
+
+/* void apply_waiting(out int waiting): what the Apply waiting changes button does (R-DIR-11), without Properties.
+ * waiting is how many changes the providers held at the call; the request is made either way. Any thread. */
+static void apply_waiting_proc(void *data, calldata_t *cd)
+{
+	struct media_playlist_source *mps = data;
+	pthread_mutex_lock(&mps->mutex);
+	size_t waiting = waiting_changes(mps);
+	pthread_mutex_unlock(&mps->mutex);
+	obs_log(LOG_INFO, "apply waiting changes: the folders and playlists apply the lists they kept (%zu waiting)",
+		waiting);
+	os_atomic_set_bool(&mps->release_held, true);
+	calldata_set_int(cd, "waiting", (long long)waiting);
+}
+
 /* R-BEH-7: a size kept in one atomic, so width and height are read as a pair */
 static long pack_size(struct pl_size size)
 {
@@ -3096,6 +3304,8 @@ static void *mps_create(obs_data_t *settings, obs_source_t *source)
 		"void get_now_next(out string playing, out string next, out bool next_decided, out string state, "
 		"out string status, out int row, out int item, out int items)",
 		get_now_next_proc, mps);
+	proc_handler_add(ph, "void play_item(string identity, out bool played, out bool stale)", play_item_proc, mps);
+	proc_handler_add(ph, "void apply_waiting(out int waiting)", apply_waiting_proc, mps);
 	signal_handler_add(obs_source_get_signal_handler(source),
 			   "void playlister_now_next(ptr source, string playing, string next, bool next_decided, "
 			   "string status)");
@@ -3321,8 +3531,10 @@ static void tend_retries(struct media_playlist_source *mps)
 	bool any = false;
 	for (size_t i = 0; waits_end && i < mps->failed.num; i++)
 		any |= pl_retry_end_wait(&mps->failed.array[i].retry, now_ms);
-	if (any)
+	if (any) {
 		mark_now_next_dirty(mps);
+		mark_list_changed(mps);
+	}
 	if (any && mps->all_failed && !nothing_playable(mps)) {
 		obs_log(LOG_INFO, "trying again the entries whose wait is over");
 		play_media_at_index(mps, skip_empty_folder_rows(mps, 0, false), false, false);
@@ -4385,6 +4597,7 @@ static void mps_update(void *data, obs_data_t *settings)
 		remember_item(mps, mps->actual_media);
 	old_files.da = mps->files.da;
 	mps->files.da = new_files.da;
+	mark_list_changed(mps);
 	os_atomic_set_long(&mps->row_count, (long)mps->files.num);
 	/* points into the old list until a branch below sets it again; none may leave it dangling */
 	mps->actual_media = NULL;

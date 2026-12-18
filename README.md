@@ -87,7 +87,7 @@ Linux x86_64 (Ubuntu or Arch, below) needs OBS 32.2 or later: the OBS Project's 
   It installs `/usr/lib/obs-plugins/obs-playlister.so` and `/usr/share/obs/obs-plugins/obs-playlister/`. Without
   makepkg, the same build is `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
   -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_COMPILE_WARNING_AS_ERROR=OFF`, then
-  `cmake --build build` and `sudo cmake --install build` (needs `cmake`, `ninja`, `simde` and `curl`).
+  `cmake --build build` and `sudo cmake --install build` (needs `cmake`, `ninja`, `simde`, `curl` and `qt6-base`).
 - The Flatpak OBS is not supported.
 - A watched folder on a network drive (NFS, SMB, CIFS) or a FUSE file system is checked on the folder check
   interval, as Linux does not report changes made there by other machines.
@@ -180,6 +180,15 @@ Hotkeys: OBS **Settings > Hotkeys**, under this source's name. They work only wh
 - A press while the source is not shown does nothing and leaves a line in the OBS log. The buttons of the source
   toolbar and a controller work on a hidden source too.
 
+## Playlist panel
+
+Open it from OBS's **Docks** menu: **Docks → Playlister**. The picker at its top chooses which Playlister it shows.
+It shows what plays, what comes next and the time. Its buttons work like the source's own: Previous, Play/Pause,
+Next, Restart, Stop, Loop, Shuffle, plus Properties and Help.
+Above the buttons is the whole list: double-click an item, or select it and press Enter, to play it. Type in the
+find box to narrow it; **Follow** keeps the playing item in view. Failed items are red, files still being written
+are dimmed, and **Apply changes** shows up while changes wait.
+
 ## Languages
 
 Playlister follows the language OBS runs in (**Settings > General > Language**; OBS needs a restart to change it).
@@ -235,7 +244,8 @@ What changed in each version: [CHANGELOG.md](CHANGELOG.md). The design: [PLAN.md
 What a source plays now and what comes next can be read without the Properties window, so a controller key can
 show it; only names are published, never paths. Playlister registers the obs-websocket vendor `obs-playlister`
 (request `get_now_next`, event `now_next_changed`), and each source has the proc `get_now_next`, the signal
-`playlister_now_next` and the proc `select_index`. Every field and an example: [docs/CONTROLLERS.md](docs/CONTROLLERS.md).
+`playlister_now_next` and the procs `select_index`, `play_item` and `apply_waiting`. Every field and an example:
+[docs/CONTROLLERS.md](docs/CONTROLLERS.md).
 
 ## Building
 

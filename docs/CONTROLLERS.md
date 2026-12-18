@@ -72,6 +72,37 @@ calldata_free(&cd);
 - `folder_item_index`: 0-based item in the folder at `media_index`. If it is past the end of the folder, item 0 is
   played. It is ignored for rows that are not folders.
 
+To play an item by its identity, the value the **Play item** list stores (`<row uuid>:0:` for a file row,
+`<row uuid>:<occurrence>:<key>` for an item of a folder or playlist row):
+
+```c
+proc_handler_t *ph = obs_source_get_proc_handler(source);
+calldata_t cd = {0};
+calldata_set_string(&cd, "identity", identity);
+proc_handler_call(ph, "play_item", &cd);
+bool played = calldata_bool(&cd, "played");
+bool stale = calldata_bool(&cd, "stale");
+calldata_free(&cd);
+```
+
+- `played`: the item was loaded; the source raises `media_next`, as Play now does.
+- `stale`: no item has that identity now (it was removed or renamed, or the identity is a folder row's own). Nothing
+  changes; read the list again.
+- `played` false and `stale` false: the item is there but is still being written; try again later.
+
+To apply the changes a frozen list keeps (**Freeze the list during playback**), as **Apply waiting changes** does:
+
+```c
+proc_handler_t *ph = obs_source_get_proc_handler(source);
+calldata_t cd = {0};
+proc_handler_call(ph, "apply_waiting", &cd);
+long long waiting = calldata_int(&cd, "waiting"); /* changes that waited at the call */
+calldata_free(&cd);
+```
+
+- `waiting`: how many changes the folders and playlists held at the call. The request is made even when it is 0, as a
+  change being found at that instant is not counted yet; the list changes at a later tick.
+
 The source id is `obs_playlister_source`. To see the setting keys, use
 [obs_data_get_json](https://docs.obsproject.com/reference-settings#c.obs_data_get_json) on the source's settings
 or look at the scene collection JSON. The order of a folder is saved as `sort_key` (0 as listed, 1 name, 2 date)

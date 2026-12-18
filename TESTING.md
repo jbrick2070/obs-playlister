@@ -31,8 +31,8 @@ by hand on Windows, with the command above, before every release:
 
 ### After publishing a release
 
-- After publishing 1.8.0: set pkgver=1.8.0 and the sha256 in packaging/arch/PKGBUILD (the sha256 of the GitHub
-  archive of tag 1.8.0), in a commit of its own. The PKGBUILD downloads the tag's archive, so this cannot be done before.
+- After publishing 1.9.0: set pkgver=1.9.0, add `qt6-base` to depends and `checkdepends=('ttf-dejavu')`, and the
+  sha256 in packaging/arch/PKGBUILD (the sha256 of the GitHub archive of tag 1.9.0), in a commit of its own. The PKGBUILD downloads the tag's archive, so this cannot be done before.
 
 ## Runtime harness (automated, needs OBS)
 
@@ -206,7 +206,7 @@ Setup: OBS Studio 33.0.0 installed (D-1). Plugin copied to
 `release/RelWithDebInfo/obs-playlister`, so the folder holds exactly
 `obs-playlister.dll`, `obs-playlister.pdb`, `data\manifest.json` and
 `data\locale\en-US.ini`. From Phase 2 on these run on the current build (the waiver in PLAN section 7), so the
-version expected in 1.1 and 1.2 is that build's (1.8.0 now).
+version expected in 1.1 and 1.2 is that build's (1.9.0 now).
 
 | # | Check | Expected | Result |
 |---|-------|----------|--------|
@@ -326,7 +326,7 @@ folder of two or three short videos of different lengths.
 | L.8 | An http(s) .m3u on a real server, and a direct video URL | the list loads (HTTPS included); the video plays | Pending |
 | L.9 | A folder on a network share (NFS or SMB) | the log line of the mode change says it is a network file system; new files show up within the check interval | Pending |
 | L.10 | Hardware decoding on and off; the Properties dialog and the Browse dialog | both play; the dialogs look and work as on Windows | Pending |
-| L.11 | Open Properties of any Playlister (Linux and Windows) | the version line reads "Playlister 1.8.0" as plain text, without a help icon, and the only thing after it is the Help button (H.1); Esc closes Properties without asking to save (R-LIST-6; the harness checks the line exists and is no setting) | Pending |
+| L.11 | Open Properties of any Playlister (Linux and Windows) | the version line reads "Playlister 1.9.0" as plain text, without a help icon, and the only thing after it is the Help button (H.1); Esc closes Properties without asking to save (R-LIST-6; the harness checks the line exists and is no setting) | Pending |
 | L.12 | A folder row with subfolders on. Note `sysctl fs.inotify.max_queued_events`, then `sudo sysctl fs.inotify.max_queued_events=64`; in one burst create 500 files and a new subfolder in the folder, then add a video to that subfolder. Restore the sysctl afterwards | the log shows the overflow ("more changes than the buffer holds; listing it again"), and the new video joins within about 3 s, not only at the next check (R-LNX-3) | Pending |
 | L.13 | A folder row with subfolders on. Note `sysctl fs.inotify.max_user_watches`, then `sudo sysctl fs.inotify.max_user_watches=<just above the tree's folder count>`; create a new subfolder holding a video (made elsewhere and moved in). Restore the sysctl afterwards | the log says "notifications cannot be armed; rescanning instead", and the video still joins within about 3 s (the debounce plus the write-complete wait), not only at the next check (R-DIR-3) | Pending |
 
@@ -384,7 +384,7 @@ section was run inside OBS.
 
 | # | Check | Expected | Result |
 |---|-------|----------|--------|
-| S.1 | Add a new Playlister source in a scene that is in Program; look at the window | Top to bottom: "Changes here go live at once.", Playlist, Status ("Nothing to play yet. Press + at the right of Playlist, ..."), Refresh, "Press Refresh to update Status, Now playing, Next and the Play item list.", Loop playlist, Shuffle, Now playing, Next, Play item, Play now, Show advanced options, the hotkeys line, "Playlister 1.8.0", the Help button. Nothing else (the warning row under Help appears only after a failed open, H.3) | Pending |
+| S.1 | Add a new Playlister source in a scene that is in Program; look at the window | Top to bottom: "Changes here go live at once.", Playlist, Status ("Nothing to play yet. Press + at the right of Playlist, ..."), Refresh, "Press Refresh to update Status, Now playing, Next and the Play item list.", Loop playlist, Shuffle, Now playing, Next, Play item, Play now, Show advanced options, the hotkeys line, "Playlister 1.9.0", the Help button. Nothing else (the warning row under Help appears only after a failed open, H.3) | Pending |
 | S.2 | Press + at the right of Playlist, Add Files, pick two videos | Status changes at once, without Refresh, to two lines "1: new; press Refresh for its status" and "2: new; ..."; the first video plays; after Refresh: "1: file", "2: file", Now playing "1: <path>", Next "2: <path>" | Pending |
 | S.3 | Tick Show advanced options; untick it | The advanced options appear under the box and go away again; with Freeze the list during playback off there is no Apply waiting changes button, with it on there is | Pending |
 | S.4 | Studio Mode on. Add a Playlister to the Preview scene, add a file, press OK. Open Properties again | Nothing plays in Preview. Status ends with "Waiting: plays when its scene is in Program." Fade the scene to Program: it plays, and after Refresh the line is gone | Pending |
@@ -447,7 +447,7 @@ with 0 memory leaks. The items below are still to be run one by one.
 Setup: a Mac with macOS 13 or later and OBS 33. Note whether it is Apple Silicon or Intel (ideally run M.1 to M.4 on
 both). Download the `.pkg` and the `.tar.xz` from the PR's macOS CI artifact or a release. A folder of two or three
 short videos of different lengths. OBS logs are in `~/Library/Application Support/obs-studio/logs/`. The heading
-names the version the Mac build came in; the items run on the current build (1.8.0 now).
+names the version the Mac build came in; the items run on the current build (1.9.0 now).
 
 | # | Check | Expected | Result |
 |---|-------|----------|--------|
@@ -467,7 +467,7 @@ names the version the Mac build came in; the items run on the current build (1.8
 | M.14 | An iCloud Drive folder with a file set to "Remove Download" (cloud only) | the file is listed but not opened or downloaded by Playlister; it plays only when OBS opens it (R-DIR-5, R-MAC-2) | Pending |
 | M.15 | A local .m3u with relative names and a `file:///` line; an http(s) .m3u on a real server; a direct video URL; an HLS stream | the entries resolve next to the list; the list loads over HTTPS; the URL and the stream play | Pending |
 | M.16 | Properties and the Browse dialog; OBS in German and Japanese (as T.1, T.2) | the dialogs look and work as on Windows; the version line reads "Playlister <version>"; the text is translated and fits | Pending |
-| M.17 | Run the `.pkg` once more and read the installer itself: the name in its title, and the last page after it has installed. Then set the Mac's language to German or Japanese (System Settings > General > Language & Region) and run it again | The installer is titled "Playlister" and the version (1.8.0 now), not "obs-playlister". The last page reads "Playlister is installed" and three steps in place of macOS's standard success text: if OBS is open, quit it and open it again; in Sources, press + and choose Playlister; press + next to Playlist and choose your files or a folder (it plays when its scene is in Program). In German or Japanese the page is in that language, and its words for Sources, Playlist and Program are the ones OBS and Playlister show in that language (1.5.0) | Pending |
+| M.17 | Run the `.pkg` once more and read the installer itself: the name in its title, and the last page after it has installed. Then set the Mac's language to German or Japanese (System Settings > General > Language & Region) and run it again | The installer is titled "Playlister" and the version (1.9.0 now), not "obs-playlister". The last page reads "Playlister is installed" and three steps in place of macOS's standard success text: if OBS is open, quit it and open it again; in Sources, press + and choose Playlister; press + next to Playlist and choose your files or a folder (it plays when its scene is in Program). In German or Japanese the page is in that language, and its words for Sources, Playlist and Program are the ones OBS and Playlister show in that language (1.5.0) | Pending |
 
 ## Help button (1.7.0)
 
@@ -483,7 +483,7 @@ stand-in opener first on its PATH: `mkdir -p /tmp/pl-fake && printf '#!/bin/sh\n
 
 | # | Check | Expected | Result |
 |---|-------|----------|--------|
-| H.1 | Open Properties of any Playlister; scroll to the bottom; hover over Help | the version line "Playlister 1.8.0", then a Help button, last; nothing under it; the tooltip reads "Open Fadester Help about Playlister in your web browser" | Pending |
+| H.1 | Open Properties of any Playlister; scroll to the bottom; hover over Help | the version line "Playlister 1.9.0", then a Help button, last; nothing under it; the tooltip reads "Open Fadester Help about Playlister in your web browser" | Pending |
 | H.2 | Press Help, with OBS in English, then with OBS in German (as T.1) | the default browser opens Playlister's page of Fadester Help at once, without a question: `.../help/en/playlister.html`, then `.../help/de/playlister.html`; the log has `[obs-playlister] Help: opening <that address>`; nothing appears under the button | Pending |
 | H.3 | macOS and Linux: OBS started with the stand-in opener (above); press Help and wait | after about a second the window is drawn again with a warning row under Help: "No web browser opened. The help is at <address>"; the log has `Help: no web browser opened; the help is at <address>`. Close Properties and open them again: the row is still there for 10 seconds after the failure, then gone. Windows: only on a machine with no browser for https (Settings > Apps > Default apps); the row appears at once | Pending |
 | H.4 | With the warning row of H.3 shown, right-click the address in it and choose Copy Link Location; paste it into a text editor | exactly the address of H.2, with nothing around it (the menu is Qt's and may be in English) | Pending |
@@ -506,6 +506,29 @@ REQUIREMENTS R-UP-86 onward. Every item needs a live OBS and none has been run b
 | F.7 | A list with Loop on and two file rows on a network share. Take the share away (switch the NAS off or pull its cable) until Status says that both took too long to start or could not be played, then bring it back and wait 5 minutes without touching OBS | The list plays again by itself | Pending |
 | F.8 | A video, an mp3 and a second video in one list, with a colour source under the Playlister. Press Next through all three | The first picture goes as the mp3 starts; the second video comes in normally. Between two videos there is still no gap | Pending |
 | F.9 | A folder row on this computer with three pictures, one of them broken (a text file renamed to `.jpg`), and **Loop playlist** on. Let it run for 6 minutes | The broken picture is skipped once, after 5 s, with the log line `[obs-playlister] skipped, as it did not start playing within its startup window:` and its path; it is not tried again, and that line does not come back. The other two keep taking turns | Pending |
+
+## Playlist dock (1.9.0)
+
+The Playlister panel in OBS's Docks menu (REQUIREMENTS section 11d). `ctest` draws the panel off screen
+(`test-dock-view`) and checks the model it shows (`test-dock-model`); the runtime harness checks the two procs. No
+test opens the panel in a live OBS: these items do, on Windows, macOS and Linux.
+
+| # | Check | Expected | Result |
+|---|-------|----------|--------|
+| D.1 | Start OBS with this build; open the **Docks** menu | an entry **Playlister**; clicking it shows a floating panel with a purple frame and a gold title | Pending |
+| D.2 | With no Playlister in the scene collection, open the panel | "Add a Playlister under Sources first."; add one: the picker shows it within a second | Pending |
+| D.3 | Add two Playlisters, choose the second in the picker; close and start OBS again | the panel shows the second again; switch to another scene collection and back: each keeps its own choice | Pending |
+| D.4 | Dock the panel into OBS's window, then make it float again; restart OBS | it stays where it was put, docked or floating | Pending |
+| D.5 | Play a list; watch the panel | state, time, gold bar, Now playing and Next match OBS's own media controls and Properties | Pending |
+| D.6 | Press each pill: Previous, Play/Pause, Next, Restart, Stop | each does what OBS's own media controls do (Play/Pause also pauses a clip that is still opening), and the panel follows within half a second | Pending |
+| D.7 | Press Loop and Shuffle in the panel; open Properties | the checkboxes there changed the same way; with Shuffle on, Next in the panel says what Properties' Next says | Pending |
+| D.8 | Press Properties, then Help | Properties of the chosen source opens; Help opens Playlister's help page in OBS's language | Pending |
+| D.9 | Set OBS to Turkish, then German, then Japanese; open the panel | Turkish keeps its normal case; German is in capitals; no button text is cut in either | Pending |
+| D.10 | A list of a folder with 20 files; double-click the 5th | it plays; the purple bar moves to it; a single click alone plays nothing | Pending |
+| D.11 | Type part of a name in the find box; turn Follow off and scroll away; turn it on | the list narrows; turning Follow on brings the playing line back into view at once | Pending |
+| D.12 | Make one file fail (rename it while it is listed) and add a new file to a folder with Freeze the list during playback on | the failed line is red; Apply changes appears; pressing it adds the file and says so | Pending |
+| D.13 | A folder of 20000 files | the panel opens it in under 2 seconds and OBS's video does not stutter when an item changes | Pending |
+| D.14 | Copy a large video into a listed folder and, while it is still being copied (its line is dim, "waiting"), double-click its line | it does not play; the panel says "That item cannot be played right now." for 10 seconds; once the copy ends, a double-click plays it | Pending |
 
 ## Known residual risks
 
@@ -553,3 +576,7 @@ REQUIREMENTS R-UP-86 onward. Every item needs a live OBS and none has been run b
   not notarized, and the manual items M.1 to M.17 above have not been run one by one.
 - Linux: the runtime harness passed in OBS 32.2 on Ubuntu 24.04 (software rendering, 2026-11-01); the manual items L.1 to L.11
   above (dialogs, real desktops, network shares, Arch) have not run.
+- The Playlist panel uses OBS's own Qt; an OBS built on another major version of Qt needs a new Playlister build. On
+  Linux it ran only in CI, with the OBS the Ubuntu harness installs.
+- The panel copies the whole list under the source's lock when the list changes; for lists of tens of thousands of
+  items that copy is not measured (D.13).

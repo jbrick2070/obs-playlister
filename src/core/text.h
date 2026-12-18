@@ -26,6 +26,10 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 
 #include <util/dstr.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* The locale's text for key, or NULL when it has none. The plugin passes a function around obs_module_text. */
 typedef const char *(*pl_text_lookup_fn)(const char *key);
 
@@ -39,3 +43,7 @@ const char *pl_text(const char *key, const char *english);
  * past count, or a NULL value) is left out, and any other "%" stays as it is, so a translation can never make this read
  * past the values (R-I18N-2). */
 void pl_text_cat(struct dstr *out, const char *text, const char *const *values, size_t count);
+
+#ifdef __cplusplus
+}
+#endif

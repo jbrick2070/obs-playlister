@@ -4,6 +4,23 @@ All notable changes to Playlister are listed here, newest first. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 version numbers are the ones in `buildspec.json`.
 
+## [1.9.0] - 2026-12-18
+
+The Playlist panel. None of it has been tried by hand in OBS yet (TESTING.md, "Playlist dock (1.9.0)").
+
+### Added
+
+- A Playlister panel in OBS's Docks menu, in the Fadester colours, that shows one Playlister of the scene collection,
+  chosen in a picker at its top; the choice is kept with the scene collection. It shows now playing, next, time, the
+  play buttons, Loop, Shuffle, Properties and Help, and the whole list, find, Follow, double-click to play, Apply
+  waiting changes.
+- Two procs on each source for controllers and scripts: `play_item` plays an item by its identity, and
+  `apply_waiting` applies the changes a frozen list keeps and says how many waited (docs/CONTROLLERS.md).
+
+### Changed
+
+- Playlister now uses OBS's own Qt 6 and its frontend API on every system (Arch: `qt6-base`).
+
 ## [1.8.0] - 2026-12-17
 
 Fixes found by reading the code and by running the plugin on a windowless OBS 33.0 (2026-12-17). None of it has been
@@ -477,6 +494,7 @@ The manual checks in OBS (TESTING.md) are still pending.
 
 - The original Media Playlist Source, renamed and built for OBS 33.
 
+[1.9.0]: https://github.com/jbrick2070/obs-playlister/compare/1.8.0...1.9.0
 [1.8.0]: https://github.com/jbrick2070/obs-playlister/compare/1.7.0...1.8.0
 [1.7.0]: https://github.com/jbrick2070/obs-playlister/compare/1.5.1...1.7.0
 [1.5.1]: https://github.com/jbrick2070/obs-playlister/compare/1.5.0...1.5.1

@@ -25,6 +25,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include "core/text.h"
 #include "obs/vendor.h"
 #include "obs/help-open.h"
+#include "ui/playlist-dock.h"
 #include "providers/provider.h"
 
 #ifdef TEST_SHUFFLER
@@ -101,6 +102,8 @@ bool obs_module_load(void)
 	/* the shuffle's random numbers, seeded once here for every thread that draws (core/random.h) */
 	pl_random_seed();
 	obs_register_source(&media_playlist_source_info);
+	/* R-DOCK-1: the Playlist dock, before OBS restores where the docks were */
+	pl_dock_load();
 #ifdef TEST_SHUFFLER
 	test_shuffler();
 #endif
@@ -115,6 +118,7 @@ void obs_module_post_load(void)
 
 void obs_module_unload(void)
 {
+	pl_dock_unload();
 	pl_vendor_unload();
 	/* R-UX-24: the thread watching Help openers (macOS, Linux) is joined, so it never runs this module's code after it */
 	pl_help_open_shutdown();
