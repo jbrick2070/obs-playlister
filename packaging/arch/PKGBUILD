@@ -4,18 +4,20 @@
 # Not published to the AUR from this repository; an Arch user is welcome to take it there.
 
 pkgname=obs-playlister
-pkgver=1.8.0
+pkgver=1.9.0
 pkgrel=1
 pkgdesc="A playlist source for OBS Studio with watched folders, M3U/PLS playlists and web addresses"
 arch=('x86_64')
 url="https://github.com/jbrick2070/obs-playlister"
 license=('GPL-2.0-or-later')
 # Arch ships OBS 33; the plugin itself also runs on OBS 32.2 (README, R-LNX-1)
-depends=('obs-studio>=33' 'curl')
+depends=('obs-studio>=33' 'curl' 'qt6-base')
 makedepends=('cmake' 'ninja' 'simde')
+# check() runs the Playlist panel's UI test, which draws text: it needs a font
+checkdepends=('ttf-dejavu')
 source=("$pkgname-$pkgver.tar.gz::https://github.com/jbrick2070/obs-playlister/archive/refs/tags/$pkgver.tar.gz")
-# the GitHub archive of tag 1.8.0 (checked twice, 2026-12-17)
-sha256sums=('eb473e1ab7d8cbfc86d653bdfa604c920a23e302f217cf5ae3ae81a0cf460341')
+# the GitHub archive of tag 1.9.0 (checked twice, 2026-12-18)
+sha256sums=('9dab21c8ff30f536c2bea9d91c3572a4f4a3091dce358f639b20257b33bafc6f')
 
 build() {
 	cmake -S "$pkgname-$pkgver" -B build -G Ninja \
