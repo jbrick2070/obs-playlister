@@ -145,3 +145,30 @@ Not done (logged, not needed for the release): one helper shared by `pl_dock_rea
 unused model roles; `pl_dock_line_find` used only by its test; harness steps for `media_next` after `play_item` and
 for the proc alone releasing held changes; literal strings in `test_lines`; bumping the revision on `mps_update` only
 when the rows changed.
+
+## The release (Sprint 5)
+
+- Pull request: https://github.com/jbrick2070/obs-playlister/pull/34, merged as `6620446` (`--merge`, all checks green);
+  main's run https://github.com/jbrick2070/obs-playlister/actions/runs/50347599111 green.
+- Tag `1.9.0` on `6620446`; its run https://github.com/jbrick2070/obs-playlister/actions/runs/50348554273 green on
+  every job (Windows, macOS, Ubuntu, the harness, Arch) and made the draft with its 8 files.
+- Release: https://github.com/jbrick2070/obs-playlister/releases/tag/1.9.0, published and Latest, notes in
+  `release-1.9.0/live.md` with the SHA-256 of each of the 8 files (downloaded from the release, not from the build).
+- Arch: https://github.com/jbrick2070/obs-playlister/pull/35 (pkgver 1.9.0, the tag archive's SHA-256 checked twice,
+  `qt6-base` in depends, `ttf-dejavu` in checkdepends for the panel test); Sonnet's QA `reviews/qa-sprint-5-arch.md`;
+  8 checks green; merged as `471cf6f`, main green (https://github.com/jbrick2070/obs-playlister/actions/runs/50350959369).
+- Suite Setup pins: https://github.com/jbrick2070/streamdeck-fadester/pull/111 (Windows by `update-pins.mjs`, Mac by
+  hand from the published pkg: same inner package and identifier, checked with `pkgutil --expand` on the Mac mini);
+  Sonnet's QA `reviews/qa-sprint-5-suite.md`; merged after one Mac job was re-run (cancelled at its 15-minute limit, no
+  test failed).
+- The owner then asked for the newest builds everywhere, so Suite Setup was released too:
+  https://github.com/jbrick2070/streamdeck-fadester/pull/112 (Fadester for OBS and Suite Setup 1.8.5, Companion 1.8.4;
+  Sonnet's QA `reviews/qa-suite-1.8.5.md`), tag `v1.8.5`, both workflows green, the Mac dmg signed and notarized on the
+  Mac mini (the owner started the script in Terminal), uploaded over the unsigned one, and the release published:
+  https://github.com/jbrick2070/streamdeck-fadester/releases/tag/v1.8.5.
+- Changed from card step 8: the help sentence about the panel was not in the pins pull request. A change under
+  `docs/help-src/` makes a suite tag raise the Companion, which was then in Store review at 1.8.4, so the sentence
+  waited until after `v1.8.5`: https://github.com/jbrick2070/streamdeck-fadester/pull/113, with the Fadester for OBS
+  1.8.5 pin (QA `reviews/qa-suite-pin-sd-1.8.5.md`, `reviews/qa-suite-help-panel.md`). The next suite release raises
+  the Companion.
+- Not done by me: the hand tests in TESTING.md "Playlist dock (1.9.0)"; nobody has tried the panel in OBS.
