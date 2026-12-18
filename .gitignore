@@ -23,6 +23,8 @@
 !TESTING.md
 !/tests
 !/packaging
+# the Playlist dock plan (sprint cards, run log) for the coding agent
+!/dock-kit
 # README images only; the rest of docs/ stays local
 !/docs
 /docs/*
