@@ -3,8 +3,10 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 # Fails when a locale key used in src/ through obs_module_text("..."), T_("...") or pl_text("...", ...) is missing
-# from the locale file (REQUIREMENTS R-TST-1, R-UP-57, R-I18N-4). Keys passed through a macro (PL_ACCESS_DENIED_KEY
-# and PL_ACCESS_DENIED_FILES_KEY in src/providers/os.h) are not seen here; their four keys are in en-US.ini by hand.
+# from the locale file (REQUIREMENTS R-TST-1, R-UP-57, R-I18N-4). It reads .c, .h, .cpp and .hpp files (the Playlist
+# dock is C++, R-DOCK-8), and a call wrapped after its opening bracket, as clang-format may wrap it. Keys passed
+# through a macro (PL_ACCESS_DENIED_KEY and PL_ACCESS_DENIED_FILES_KEY in src/providers/os.h) are not seen here; their
+# four keys are in en-US.ini by hand.
 # Run with:
 #   cmake -DSOURCE_DIR=<repo> [-DLOCALE_FILE=<ini>] [-DEXTRA_SOURCE=<file>] -P check-locale-keys.cmake
 # EXTRA_SOURCE adds one more file to scan; the negative ctest uses it to prove that a missing key fails.
@@ -19,7 +21,13 @@ if(NOT LOCALE_FILE)
   set(LOCALE_FILE "${SOURCE_DIR}/data/locale/en-US.ini")
 endif()
 
-file(GLOB_RECURSE _sources "${SOURCE_DIR}/src/*.c" "${SOURCE_DIR}/src/*.h")
+file(
+  GLOB_RECURSE _sources
+  "${SOURCE_DIR}/src/*.c"
+  "${SOURCE_DIR}/src/*.h"
+  "${SOURCE_DIR}/src/*.cpp"
+  "${SOURCE_DIR}/src/*.hpp"
+)
 if(EXTRA_SOURCE)
   list(APPEND _sources "${EXTRA_SOURCE}")
 endif()
@@ -36,9 +44,9 @@ endforeach()
 set(_missing "")
 foreach(_source IN LISTS _sources)
   file(READ "${_source}" _text)
-  string(REGEX MATCHALL "(obs_module_text|T_|pl_text)\\([ \t]*\"[^\"]+\"[ \t]*[,)]" _uses "${_text}")
+  string(REGEX MATCHALL "(obs_module_text|T_|pl_text)\\([ \t\r\n]*\"[^\"]+\"[ \t\r\n]*[,)]" _uses "${_text}")
   foreach(_use IN LISTS _uses)
-    string(REGEX REPLACE "^(obs_module_text|T_|pl_text)\\([ \t]*\"([^\"]+)\"[ \t]*[,)]$" "\\2" _key "${_use}")
+    string(REGEX REPLACE "^(obs_module_text|T_|pl_text)\\([ \t\r\n]*\"([^\"]+)\"[ \t\r\n]*[,)]$" "\\2" _key "${_use}")
     if(NOT _key IN_LIST _keys)
       list(APPEND _missing "${_key} (${_source})")
     endif()

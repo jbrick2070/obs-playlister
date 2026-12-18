@@ -23,17 +23,55 @@ foreach(_config IN ITEMS RELEASE RELWITHDEBINFO DEBUG NOCONFIG)
     break()
   endif()
 endforeach()
+# Qt's bin folder, for the panel's test (as midi-fadester's tests): on the PATH before the environment is built, or
+# Windows cannot find Qt6Core.dll; and Qt's platform plugins beside it
+set(_qt_plugins_dir "")
+foreach(_config IN ITEMS RELEASE RELWITHDEBINFO DEBUG NOCONFIG)
+  get_target_property(_qtcore_location Qt6::Core IMPORTED_LOCATION_${_config})
+  if(_qtcore_location)
+    cmake_path(GET _qtcore_location PARENT_PATH _qt_bin_dir)
+    list(APPEND _test_dll_dirs "${_qt_bin_dir}")
+    cmake_path(GET _qt_bin_dir PARENT_PATH _qt_root_dir)
+    if(EXISTS "${_qt_root_dir}/plugins/platforms/qwindows.dll")
+      set(_qt_plugins_dir "${_qt_root_dir}/plugins")
+    endif()
+    break()
+  endif()
+endforeach()
 foreach(_prefix IN LISTS CMAKE_PREFIX_PATH)
   if(EXISTS "${_prefix}/share/obs-deps/VERSION" AND EXISTS "${_prefix}/bin")
     list(APPEND _test_dll_dirs "${_prefix}/bin")
   endif()
+  if(NOT _qt_plugins_dir AND EXISTS "${_prefix}/plugins/platforms/qwindows.dll")
+    set(_qt_plugins_dir "${_prefix}/plugins")
+  endif()
 endforeach()
+list(REMOVE_DUPLICATES _test_dll_dirs)
 
 set(_test_environment "")
 foreach(_dir IN LISTS _test_dll_dirs)
   cmake_path(NATIVE_PATH _dir _native_dir)
   list(APPEND _test_environment "PATH=path_list_prepend:${_native_dir}")
 endforeach()
+
+# The panel's test: Qt's platform plugins, and on Linux the offscreen platform, which needs no display
+set(_ui_test_environment ${_test_environment})
+if(OS_MACOS)
+  foreach(_prefix IN LISTS CMAKE_PREFIX_PATH)
+    if(EXISTS "${_prefix}/plugins/platforms/libqcocoa.dylib")
+      set(_qt_plugins_dir "${_prefix}/plugins")
+      break()
+    endif()
+  endforeach()
+endif()
+if(_qt_plugins_dir)
+  cmake_path(NATIVE_PATH _qt_plugins_dir _native_qt_plugins)
+  list(APPEND _ui_test_environment "QT_PLUGIN_PATH=set:${_native_qt_plugins}")
+  message(STATUS "obs-playlister tests: Qt6 plugins dir: ${_qt_plugins_dir}")
+endif()
+if(OS_LINUX)
+  list(APPEND _ui_test_environment "QT_QPA_PLATFORM=set:offscreen")
+endif()
 message(STATUS "obs-playlister tests: DLL search dirs: ${_test_dll_dirs}")
 
 # One executable per suite: links only OBS::libobs and runs with the DLL directories above on its PATH
@@ -114,6 +152,29 @@ obs_playlister_add_test(
   "${_core}/sort.c"
   "${_core}/natural.c"
 )
+# The Playlist dock's panel drawn off screen: its parts, colours and signals (R-DOCK-10)
+add_executable(
+  test-dock-view
+  test-dock-view.cpp
+  "${CMAKE_SOURCE_DIR}/src/ui/playlist-dock-view.cpp"
+  "${CMAKE_SOURCE_DIR}/src/ui/console-frame.cpp"
+  "${_core}/dock-model.c"
+  "${_core}/text.c"
+  "${_core}/url.c"
+  "${_core}/keys.c"
+  "${_core}/sort.c"
+  "${_core}/natural.c"
+)
+set_target_properties(test-dock-view PROPERTIES AUTOMOC ON)
+target_include_directories(test-dock-view PRIVATE "${CMAKE_SOURCE_DIR}/src")
+target_link_libraries(test-dock-view PRIVATE OBS::libobs Qt6::Core Qt6::Gui Qt6::Widgets)
+target_compile_definitions(test-dock-view PRIVATE QT_NO_KEYWORDS "PL_LOCALE_DIR=\"${CMAKE_SOURCE_DIR}/data/locale\"")
+target_compile_options(
+  test-dock-view
+  PRIVATE $<$<CXX_COMPILER_ID:Clang,AppleClang>:-Wno-quoted-include-in-framework-header -Wno-comma>
+)
+add_test(NAME test-dock-view COMMAND test-dock-view)
+set_tests_properties(test-dock-view PROPERTIES ENVIRONMENT_MODIFICATION "${_ui_test_environment}")
 # User-visible text by locale key, with English when no locale is loaded, and placeholders (R-I18N-1, R-I18N-2)
 obs_playlister_add_test(test-text test-text.c "${_core}/text.c")
 # The Help button (design v2 A6): the suite's shared language vectors, the page URL, and on macOS and Linux the
@@ -325,6 +386,18 @@ add_test(
 set_tests_properties(
   check-locale-keys-fails-on-missing-key
   PROPERTIES PASS_REGULAR_EXPRESSION "LocaleKeyThatIsNotInTheLocaleFile \\(.*locale-missing-key\\.c\\)"
+)
+# the same in C++, with the call wrapped after pl_text( as clang-format may wrap it
+add_test(
+  NAME check-locale-keys-fails-on-missing-key-in-cpp
+  COMMAND
+    "${CMAKE_COMMAND}" "-DSOURCE_DIR=${CMAKE_SOURCE_DIR}"
+    "-DEXTRA_SOURCE=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/locale-missing-key-ui.cpp" -P
+    "${CMAKE_CURRENT_SOURCE_DIR}/check-locale-keys.cmake"
+)
+set_tests_properties(
+  check-locale-keys-fails-on-missing-key-in-cpp
+  PROPERTIES PASS_REGULAR_EXPRESSION "LocaleKeyThatIsNotInTheLocaleFileUi \\(.*locale-missing-key-ui\\.cpp\\)"
 )
 
 # Every translation matches en-US.ini: the same keys and placeholders, UTF-8 without BOM (R-I18N-4). A clean set with

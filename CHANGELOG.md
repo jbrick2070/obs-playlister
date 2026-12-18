@@ -8,8 +8,14 @@ version numbers are the ones in `buildspec.json`.
 
 ### Added
 
+- A Playlister panel in OBS's Docks menu, in the Fadester colours, that shows one Playlister of the scene collection,
+  chosen in a picker at its top; the choice is kept with the scene collection.
 - Two procs on each source for controllers and scripts: `play_item` plays an item by its identity, and
   `apply_waiting` applies the changes a frozen list keeps and says how many waited (docs/CONTROLLERS.md).
+
+### Changed
+
+- Playlister now uses OBS's own Qt 6 and its frontend API on every system (Arch: `qt6-base`).
 
 ## [1.8.0] - 2026-12-17
 

@@ -4,8 +4,11 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/common/bootstrap.cmake" NO_POLICY_SCO
 
 project(${_name} VERSION ${_version})
 
-option(ENABLE_FRONTEND_API "Use obs-frontend-api for UI functionality" OFF)
-option(ENABLE_QT "Use Qt functionality" OFF)
+option(ENABLE_FRONTEND_API "Use obs-frontend-api for UI functionality" ON)
+option(ENABLE_QT "Use Qt functionality" ON)
+if(NOT ENABLE_FRONTEND_API OR NOT ENABLE_QT)
+  message(FATAL_ERROR "Playlister needs the OBS frontend API and Qt 6 (the Playlist dock, REQUIREMENTS R-DOCK-2)")
+endif()
 option(OBS_PLAYLISTER_BUILD_TESTS "Build the CTest suite" ON)
 
 include(compilerconfig)
@@ -41,8 +44,10 @@ if(ENABLE_FRONTEND_API)
 endif()
 
 if(ENABLE_QT)
-  find_package(Qt6 COMPONENTS Widgets Core)
-  target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE Qt6::Core Qt6::Widgets)
+  find_package(Qt6 COMPONENTS Widgets Gui Core REQUIRED)
+  target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets)
+  # the plugin uses Q_SIGNALS, Q_SLOTS and Q_EMIT (R-DOCK-2)
+  target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE QT_NO_KEYWORDS)
   target_compile_options(
     ${CMAKE_PROJECT_NAME}
     PRIVATE $<$<C_COMPILER_ID:Clang,AppleClang>:-Wno-quoted-include-in-framework-header -Wno-comma>
@@ -62,6 +67,13 @@ target_sources(
     src/obs/vendor.h
     src/obs/vendor.c
     src/obs/dock-feed.h
+    src/ui/console-frame.hpp
+    src/ui/console-frame.cpp
+    src/ui/dock-theme.hpp
+    src/ui/playlist-dock-view.hpp
+    src/ui/playlist-dock-view.cpp
+    src/ui/playlist-dock.h
+    src/ui/playlist-dock.cpp
     src/obs/help-url.h
     src/obs/help-url.c
     src/obs/help-open.h

@@ -87,7 +87,7 @@ Linux x86_64 (Ubuntu or Arch, below) needs OBS 32.2 or later: the OBS Project's 
   It installs `/usr/lib/obs-plugins/obs-playlister.so` and `/usr/share/obs/obs-plugins/obs-playlister/`. Without
   makepkg, the same build is `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
   -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_COMPILE_WARNING_AS_ERROR=OFF`, then
-  `cmake --build build` and `sudo cmake --install build` (needs `cmake`, `ninja`, `simde` and `curl`).
+  `cmake --build build` and `sudo cmake --install build` (needs `cmake`, `ninja`, `simde`, `curl` and `qt6-base`).
 - The Flatpak OBS is not supported.
 - A watched folder on a network drive (NFS, SMB, CIFS) or a FUSE file system is checked on the folder check
   interval, as Linux does not report changes made there by other machines.

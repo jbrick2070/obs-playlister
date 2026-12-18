@@ -6,7 +6,7 @@ How to build [Playlister](../README.md) and run its tests. Back to the [README](
 | :--- | :--- |
 | Windows 11 x64 | Visual Studio 2022 (or newer) C++ build tools, Windows SDK 10.0.26100, CMake 3.28 or newer |
 | macOS 13 or later | Xcode 16 or newer, CMake 3.28 or newer (builds a universal arm64 and x86_64 Xcode project) |
-| Linux | The installed OBS and its development files (`obs-studio`), `cmake`, `ninja`, `simde` and libcurl's development files (`libcurl4-openssl-dev` on Ubuntu) |
+| Linux | The installed OBS and its development files (`obs-studio`), `cmake`, `ninja`, `simde`, libcurl's development files (`libcurl4-openssl-dev` on Ubuntu) and Qt 6 Widgets' development files (`qt6-base-dev` on Ubuntu, `qt6-base` on Arch) |
 
 On Windows and macOS the first configure downloads the OBS 33.0.0 source and the matching obs-deps into `.deps/`
 and builds libobs once. From the repository root:

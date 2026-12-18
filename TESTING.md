@@ -507,6 +507,19 @@ REQUIREMENTS R-UP-86 onward. Every item needs a live OBS and none has been run b
 | F.8 | A video, an mp3 and a second video in one list, with a colour source under the Playlister. Press Next through all three | The first picture goes as the mp3 starts; the second video comes in normally. Between two videos there is still no gap | Pending |
 | F.9 | A folder row on this computer with three pictures, one of them broken (a text file renamed to `.jpg`), and **Loop playlist** on. Let it run for 6 minutes | The broken picture is skipped once, after 5 s, with the log line `[obs-playlister] skipped, as it did not start playing within its startup window:` and its path; it is not tried again, and that line does not come back. The other two keep taking turns | Pending |
 
+## Playlist dock (1.9.0)
+
+The Playlister panel in OBS's Docks menu (REQUIREMENTS section 11d). `ctest` draws the panel off screen
+(`test-dock-view`) and checks the model it shows (`test-dock-model`); the runtime harness checks the two procs. No
+test opens the panel in a live OBS: these items do, on Windows, macOS and Linux.
+
+| # | Check | Expected | Result |
+|---|-------|----------|--------|
+| D.1 | Start OBS with this build; open the **Docks** menu | an entry **Playlister**; clicking it shows a floating panel with a purple frame and a gold title | Pending |
+| D.2 | With no Playlister in the scene collection, open the panel | "Add a Playlister under Sources first."; add one: the picker shows it within a second | Pending |
+| D.3 | Add two Playlisters, choose the second in the picker; close and start OBS again | the panel shows the second again; switch to another scene collection and back: each keeps its own choice | Pending |
+| D.4 | Dock the panel into OBS's window, then make it float again; restart OBS | it stays where it was put, docked or floating | Pending |
+
 ## Known residual risks
 
 - Startup is judged by media time or audio only (R-BEH-5, step 6 spike). A live stream that delivers video but whose
@@ -553,3 +566,7 @@ REQUIREMENTS R-UP-86 onward. Every item needs a live OBS and none has been run b
   not notarized, and the manual items M.1 to M.17 above have not been run one by one.
 - Linux: the runtime harness passed in OBS 32.2 on Ubuntu 24.04 (software rendering, 2026-11-01); the manual items L.1 to L.11
   above (dialogs, real desktops, network shares, Arch) have not run.
+- The Playlist panel uses OBS's own Qt; an OBS built on another major version of Qt needs a new Playlister build. On
+  Linux it ran only in CI, with the OBS the Ubuntu harness installs.
+- The panel copies the whole list under the source's lock when the list changes; for lists of tens of thousands of
+  items that copy is not measured (D.13).

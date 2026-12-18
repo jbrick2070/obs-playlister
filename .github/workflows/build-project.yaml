@@ -286,7 +286,7 @@ jobs:
           sudo add-apt-repository --yes ppa:obsproject/obs-studio
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends obs-studio build-essential cmake ninja-build \
-            libsimde-dev libcurl4-openssl-dev ffmpeg xvfb libgl1-mesa-dri mesa-utils
+            libsimde-dev libcurl4-openssl-dev qt6-base-dev ffmpeg xvfb libgl1-mesa-dri mesa-utils
           obs --version || true
 
       - name: Build and Install Plugin 🧱
@@ -324,7 +324,7 @@ jobs:
       - name: Install Dependencies 📦
         run: |
           : Install Dependencies 📦
-          pacman -Syu --noconfirm --needed --disable-sandbox base-devel cmake ninja git curl obs-studio simde \
+          pacman -Syu --noconfirm --needed --disable-sandbox base-devel cmake ninja git curl obs-studio simde qt6-base ttf-dejavu \
             xorg-server-xvfb xorg-xauth
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
