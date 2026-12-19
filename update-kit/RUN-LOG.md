@@ -16,3 +16,5 @@ Round 1 CI green (run 50420942409 on main, commit 5580a3a): Windows, Ubuntu, Arc
 Round 2 start commit: 5580a3a8391f9b7faadccfb2ca1cedbdd32f00a4
 RUNNING 2026-12-19T00:55Z
 Sprint 3: 59/59 ctest pass, all 13 locales measured at 320 px, update-kit/screens/dock-update.png verified (line under Properties/Help pills, Download in gold, nothing cut; only dock-update.png kept), review PASS (no bugs).
+RUNNING 2026-12-19T01:00Z
+Sprint 4: review PASS with fixes; added U.3/U.5/U.6 preconditions in TESTING.md (kept README/CHANGELOG wording per card).

@@ -530,6 +530,21 @@ test opens the panel in a live OBS: these items do, on Windows, macOS and Linux.
 | D.13 | A folder of 20000 files | the panel opens it in under 2 seconds and OBS's video does not stutter when an item changes | Pending |
 | D.14 | Copy a large video into a listed folder and, while it is still being copied (its line is dim, "waiting"), double-click its line | it does not play; the panel says "That item cannot be played right now." for 10 seconds; once the copy ends, a double-click plays it | Pending |
 
+## Update check (unreleased)
+
+`ctest` checks the version compare, the reply, the file, the check against a stand-in fetcher and the panel's line off
+screen; no test asks GitHub. These items do, on Windows, macOS and Linux.
+
+| # | Check | Expected | Result |
+|---|-------|----------|--------|
+| U.1 | A profile without `plugin_config/obs-playlister/update-check.json`; start OBS with this build | the log has `[obs-playlister] update check: asking GitHub for the newest version`, then `update check: the newest version is` and a version; the file exists with `enabled`, `last_check` and `latest_seen` | Pending |
+| U.2 | Restart OBS within a day | no `update check: asking` line | Pending |
+| U.3 | With OBS closed and `last_check` less than a day old, set `latest_seen` to `99.0.0` in the file; start OBS; open a Playlister's Properties and the panel | "Playlister 99.0.0 is out. Download" just above the version line, and under the panel's buttons; **Download** in each opens `https://github.com/jbrick2070/obs-playlister/releases/latest` | Pending |
+| U.4 | Uncheck **Tools → Playlister: check for updates once a day** | the panel's line goes within a second; Properties opened again has none; after a restart there is no `update check: asking` line and the file says `"enabled": false` | Pending |
+| U.5 | No network, `enabled` set to true and `last_check` set to 0 | one `update check: no answer; trying again in an hour` line, nothing on screen, OBS starts as usual, and the file's `last_check` is 82800 s (23 hours) before the time of the line | Pending |
+| U.6 | With `enabled` true and `last_check` set to 0, quit OBS right after its window appears, with the check asking | OBS closes without a delay; the log has no crash and "Number of memory leaks: 0" | Pending |
+| U.7 | OBS in German, then Japanese | the Tools item and the line are translated; in a narrow docked panel the line wraps and nothing is cut | Pending |
+
 ## Known residual risks
 
 - Startup is judged by media time or audio only (R-BEH-5, step 6 spike). A live stream that delivers video but whose
@@ -580,3 +595,5 @@ test opens the panel in a live OBS: these items do, on Windows, macOS and Linux.
   Linux it ran only in CI, with the OBS the Ubuntu harness installs.
 - The panel copies the whole list under the source's lock when the list changes; for lists of tens of thousands of
   items that copy is not measured (D.13).
+- Update check: a stop during a name lookup waits for the system's resolver where libcurl is older than 7.87 (macOS 13;
+  R-LNX-11), so OBS's exit can wait longer than 1 s then. No test has asked the real GitHub (U.1 to U.7 are pending).

@@ -4,6 +4,16 @@ All notable changes to Playlister are listed here, newest first. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 version numbers are the ones in `buildspec.json`.
 
+## [Unreleased]
+
+None of it has been tried by hand in OBS yet (TESTING.md, "Update check (unreleased)").
+
+### Added
+
+- Playlister checks once a day whether a newer version is out and says so in a quiet line in Properties and in the
+  Playlist panel, with a Download link to the release page. It asks GitHub for the newest version's number and sends
+  nothing else. On by default; turn it off with **Tools → Playlister: check for updates once a day**.
+
 ## [1.9.0] - 2026-12-18
 
 The Playlist panel. None of it has been tried by hand in OBS yet (TESTING.md, "Playlist dock (1.9.0)").

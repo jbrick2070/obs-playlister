@@ -189,6 +189,13 @@ Above the buttons is the whole list: double-click an item, or select it and pres
 find box to narrow it; **Follow** keeps the playing item in view. Failed items are red, files still being written
 are dimmed, and **Apply changes** shows up while changes wait.
 
+## Update check
+
+Once a day Playlister asks GitHub for the number of its newest version. Nothing else is sent; GitHub sees your IP
+address, as with any web page. When a newer version is out, a line near the end of the source's Properties and under
+the buttons of the Playlist panel says so; **Download** opens the release page. Turn it off with
+**Tools → Playlister: check for updates once a day**.
+
 ## Languages
 
 Playlister follows the language OBS runs in (**Settings > General > Language**; OBS needs a restart to change it).
