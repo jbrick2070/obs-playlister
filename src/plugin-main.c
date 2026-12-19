@@ -29,6 +29,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include "obs/update-check.h"
 #include "obs/updater.h"
 #include "ui/playlist-dock.h"
+#include "ui/update-menu.h"
 #include "providers/provider.h"
 
 #ifdef TEST_SHUFFLER
@@ -126,6 +127,7 @@ bool obs_module_load(void)
 	if (store)
 		pl_updater_open(store, PLUGIN_VERSION);
 	bfree(store);
+	pl_update_menu_load();
 	obs_frontend_add_event_callback(updater_event, NULL);
 	g_updater_callback = true;
 #ifdef TEST_SHUFFLER

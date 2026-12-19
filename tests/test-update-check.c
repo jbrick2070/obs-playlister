@@ -36,6 +36,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 
 #include "test-common.h"
 
+#include "core/text.h"
 #include "obs/update-check.h"
 
 static void write_raw(const char *path, const char *text)
@@ -240,6 +241,36 @@ static void test_due(void)
 	assert(pl_update_due(&store, now));
 }
 
+static const char *html_test_lookup(const char *key)
+{
+	if (strcmp(key, "Update.Available") == 0)
+		return "<b>%2</b> & %1";
+	if (strcmp(key, "Update.Download") == 0)
+		return "\"Get\"";
+	return NULL;
+}
+
+static void test_line_html(void)
+{
+	struct dstr out = {0};
+	pl_text_set_lookup(NULL);
+	pl_update_line_html(&out, "1.10.0", NULL);
+	assert(strcmp(out.array, "Playlister 1.10.0 is out. <a href=\"" PL_UPDATE_PAGE_URL "\">Download</a>") == 0);
+	dstr_free(&out);
+
+	pl_text_set_lookup(html_test_lookup);
+	pl_update_line_html(&out, "1.10.0", NULL);
+	assert(strcmp(out.array, "&lt;b&gt;1.10.0&lt;/b&gt; &amp; Playlister <a href=\"" PL_UPDATE_PAGE_URL
+				 "\">&quot;Get&quot;</a>") == 0);
+	dstr_free(&out);
+	pl_text_set_lookup(NULL);
+
+	pl_update_line_html(&out, "1.10.0", "#e9a84a");
+	assert(strcmp(out.array, "Playlister 1.10.0 is out. <a href=\"" PL_UPDATE_PAGE_URL
+				 "\" style=\"color: #e9a84a;\">Download</a>") == 0);
+	dstr_free(&out);
+}
+
 int main(void)
 {
 	pl_test_no_crash_dialogs();
@@ -247,6 +278,7 @@ int main(void)
 	test_reply();
 	test_store();
 	test_due();
+	test_line_html();
 	assert(bnum_allocs() == allocations);
 	printf("test-update-check: all passed\n");
 	return 0;

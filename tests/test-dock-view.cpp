@@ -379,6 +379,32 @@ void showNarrow(PlaylistDockView &view)
 	QApplication::processEvents();
 }
 
+void testUpdateLine()
+{
+	PlaylistDockView view(QStringLiteral("en-US"));
+	REQUIRE(view.updateLabel()->isHidden());
+	view.setUpdateLine(QStringLiteral("1.10.0"));
+	REQUIRE(!view.updateLabel()->isHidden());
+	REQUIRE(view.updateLabel()->textFormat() == Qt::RichText);
+	REQUIRE(!view.updateLabel()->openExternalLinks());
+	const QString text = view.updateLabel()->text();
+	REQUIRE(text.contains(QStringLiteral("Playlister 1.10.0 is out.")));
+	REQUIRE(text.contains(QStringLiteral("href=\"https://github.com/jbrick2070/obs-playlister/releases/latest\"")));
+	REQUIRE(text.contains(QStringLiteral("style=\"color: #")));
+	int pressed = 0;
+	QObject::connect(&view, &PlaylistDockView::updatePressed, [&]() { pressed++; });
+	Q_EMIT view.updateLabel()->linkActivated(QStringLiteral("https://example.invalid/"));
+	REQUIRE(pressed == 1);
+	view.setUpdateLine(QString());
+	REQUIRE(view.updateLabel()->isHidden());
+	REQUIRE(view.pills().size() == 11);
+
+	fillNow(view);
+	view.setUpdateLine(QStringLiteral("1.10.0"));
+	showNarrow(view);
+	saveShot(&view, "dock-update.png");
+}
+
 /* every text that is cut, in every language, is reported before the test fails: one run shows them all */
 int g_cut = 0;
 
@@ -407,8 +433,10 @@ void testFit()
 		loadLocale(dir.filePath(name));
 		PlaylistDockView view(QFileInfo(name).completeBaseName());
 		fillNow(view, 1); /* the Apply pill is shown and measured too */
+		view.setUpdateLine(QStringLiteral("10.100.1000"));
 		REQUIRE(!view.applyPill()->isHidden());
 		showNarrow(view);
+		REQUIRE(!view.updateLabel()->isHidden());
 		if (view.minimumSizeHint().width() > 320) {
 			std::fprintf(stderr, "FAIL %s: the panel needs %d px\n", qPrintable(name),
 				     view.minimumSizeHint().width());
@@ -686,6 +714,7 @@ int main(int argc, char **argv)
 	testMediaState();
 	testLoop();
 	testTransport();
+	testUpdateLine();
 	testFit();
 	testNowColours();
 	testList();

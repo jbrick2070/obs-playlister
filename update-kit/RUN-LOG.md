@@ -12,3 +12,7 @@ Sprint 2: 59/59 ctest pass; review PASS (3 non-blocking notes left: close/open n
 RUNNING 2026-12-19T00:40Z
 Round 1: 2026-12-19T00:42Z - Sprints 1-2 complete (clean build, 59/59 ctest, formatters/BOM/CRLF/banned clean, both Sonnet 5.5 reviews PASS); pushing main.
 Sprint 2 fix: moved platform_api under PL_UPDATER_TEST_HOOKS to fix -Wunused-const-variable on Linux/macOS CI (59/59 ctest, review PASS).
+Round 1 CI green (run 50420942409 on main, commit 5580a3a): Windows, Ubuntu, Arch, macOS, formatters, and Ubuntu Runtime harness all passed; 0 'update check' lines in harness log.
+Round 2 start commit: 5580a3a8391f9b7faadccfb2ca1cedbdd32f00a4
+RUNNING 2026-12-19T00:55Z
+Sprint 3: 59/59 ctest pass, all 13 locales measured at 320 px, update-kit/screens/dock-update.png verified (line under Properties/Help pills, Download in gold, nothing cut; only dock-update.png kept), review PASS (no bugs).

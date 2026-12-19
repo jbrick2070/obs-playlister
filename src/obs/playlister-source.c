@@ -32,6 +32,8 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include "core/url.h"
 #include "dock-feed.h"
 #include "providers/fold-key.h"
+#include "update-check.h"
+#include "updater.h"
 #include "vendor.h"
 
 /* the audio queue's planes go straight into struct obs_source_audio */
@@ -193,6 +195,7 @@ struct obs_source_info media_playlist_source_info = {
 #define S_FOLDER_OPTIONS "folder_options"       /* the Properties group (R-LIST-3), no setting */
 #define S_APPLY_WAITING "apply_waiting_changes" /* the Properties button (R-DIR-11), no setting */
 #define S_ROW_STATUS "row_status"               /* the status block (R-LIST-5), an info text; no setting */
+#define S_UPDATE_LINE "update_line"             /* the newer-version line (R-ID-4), an info text; no setting */
 #define S_PLUGIN_VERSION "plugin_version"       /* the version line (R-LIST-6), an info text; no setting */
 #define S_REFRESH_HINT "refresh_hint"           /* what Refresh updates (R-UX-2), an info text; no setting */
 #define S_HOTKEYS_HINT "hotkeys_hint"           /* where the hotkeys are (R-UX-6), an info text; no setting */
@@ -4063,7 +4066,7 @@ static void add_folder_options(obs_properties_t *props, struct media_playlist_so
 
 /* The Properties window (R-UX-10), top to bottom: that changes go live; the Playlist and its Status with Refresh; Loop
  * and Shuffle; what plays now and next; the jump to an item; then, only with "Show advanced options" ticked, the
- * options few people change; where the hotkeys are; the version. A new source opens on the one thing to do: press
+ * options few people change; where the hotkeys are; a newer version when one is out; the version. A new source opens on the one thing to do: press
  * "+" at the Playlist. No setting changed its name or its meaning, so saved scenes are untouched. */
 static obs_properties_t *mps_properties(void *data)
 {
@@ -4183,6 +4186,15 @@ static obs_properties_t *mps_properties(void *data)
 
 	/* R-UX-6: where the hotkeys are set, and that they act only while the source is shown (R-UP-42) */
 	obs_properties_add_text(props, S_HOTKEYS_HINT, T_HOTKEYS_HINT, OBS_TEXT_INFO);
+
+	pl_updater_moment();
+	char newer[PL_VERSION_TEXT_SIZE];
+	if (pl_updater_newer(newer, sizeof(newer))) {
+		struct dstr line = {0};
+		pl_update_line_html(&line, newer, NULL);
+		obs_properties_add_text(props, S_UPDATE_LINE, line.array, OBS_TEXT_INFO);
+		dstr_free(&line);
+	}
 
 	/* R-LIST-6: which version is running, at a glance; a label, never a setting */
 	struct dstr version = {0};

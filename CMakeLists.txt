@@ -74,6 +74,8 @@ target_sources(
     src/ui/playlist-dock-view.cpp
     src/ui/playlist-dock.h
     src/ui/playlist-dock.cpp
+    src/ui/update-menu.h
+    src/ui/update-menu.cpp
     src/obs/help-url.h
     src/obs/help-url.c
     src/obs/help-open.h

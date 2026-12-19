@@ -158,6 +158,8 @@ add_executable(
   test-dock-view.cpp
   "${CMAKE_SOURCE_DIR}/src/ui/playlist-dock-view.cpp"
   "${CMAKE_SOURCE_DIR}/src/ui/console-frame.cpp"
+  "${CMAKE_SOURCE_DIR}/src/obs/update-check.c"
+  "${_core}/version.c"
   "${_core}/dock-model.c"
   "${_core}/text.c"
   "${_core}/url.c"

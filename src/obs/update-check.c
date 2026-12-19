@@ -24,6 +24,8 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include <util/bmem.h>
 #include <util/platform.h>
 
+#include "core/text.h"
+
 void pl_update_store_load(const char *path, struct pl_update_store *store)
 {
 	if (!store)
@@ -139,4 +141,50 @@ bool pl_update_parse_reply(const char *body, size_t size, char *version, size_t 
 		pl_version_format(parts, version, version_size);
 	obs_data_release(data);
 	return ok;
+}
+
+static void cat_escaped(struct dstr *out, const char *text)
+{
+	if (!text)
+		return;
+	for (const char *p = text; *p; p++) {
+		switch (*p) {
+		case '&':
+			dstr_cat(out, "&amp;");
+			break;
+		case '<':
+			dstr_cat(out, "&lt;");
+			break;
+		case '>':
+			dstr_cat(out, "&gt;");
+			break;
+		case '"':
+			dstr_cat(out, "&quot;");
+			break;
+		default:
+			dstr_cat_ch(out, *p);
+			break;
+		}
+	}
+}
+
+void pl_update_line_html(struct dstr *out, const char *version, const char *link_colour)
+{
+	if (!out || !version)
+		return;
+	struct dstr sentence = {0};
+	const char *values[] = {PL_UPDATE_PRODUCT, version};
+	pl_text_cat(&sentence, pl_text("Update.Available", "%1 %2 is out."), values, 2);
+	cat_escaped(out, sentence.array ? sentence.array : "");
+	dstr_free(&sentence);
+
+	dstr_cat(out, " <a href=\"" PL_UPDATE_PAGE_URL "\"");
+	if (link_colour) {
+		dstr_cat(out, " style=\"color: ");
+		cat_escaped(out, link_colour);
+		dstr_cat(out, ";\"");
+	}
+	dstr_cat(out, ">");
+	cat_escaped(out, pl_text("Update.Download", "Download"));
+	dstr_cat(out, "</a>");
 }

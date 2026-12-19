@@ -24,6 +24,8 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include <stddef.h>
 #include <stdint.h>
 
+#include <util/dstr.h>
+
 #include "core/version.h"
 
 #ifdef __cplusplus
@@ -71,6 +73,9 @@ bool pl_update_due(const struct pl_update_store *store, int64_t now_s);
 
 /* Parses tag_name from a GitHub latest-release JSON reply into version ("x.y.z"); false on any fault. */
 bool pl_update_parse_reply(const char *body, size_t size, char *version, size_t version_size);
+
+/* Appends the localised rich-text newer-version line and Download link to out; link_colour may be NULL. */
+void pl_update_line_html(struct dstr *out, const char *version, const char *link_colour);
 
 #ifdef __cplusplus
 }

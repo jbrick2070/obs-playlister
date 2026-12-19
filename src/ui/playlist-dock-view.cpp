@@ -39,7 +39,10 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 
 #include <algorithm>
 
+#include <util/dstr.h>
+
 #include "core/text.h"
+#include "obs/update-check.h"
 #include "ui/console-frame.hpp"
 #include "ui/dock-theme.hpp"
 
@@ -441,12 +444,14 @@ PlaylistDockView::PlaylistDockView(const QString &obsLocale, QWidget *parent)
 	  nowName_(new DockElidedLabel(1)),
 	  nextName_(new DockElidedLabel(1)),
 	  status_(new DockElidedLabel(3)),
+	  update_(new QLabel),
 	  notice_(new QLabel),
 	  noticeTimer_(new QTimer(this)),
 	  find_(new QLineEdit),
 	  list_(new QListView),
 	  model_(new DockListModel(this)),
-	  proxy_(new QSortFilterProxyModel(this))
+	  proxy_(new QSortFilterProxyModel(this)),
+	  linkColour_(gold.name())
 {
 	setObjectName(QStringLiteral("plDockView"));
 	setStyleSheet(panelStyleSheet());
@@ -489,6 +494,15 @@ PlaylistDockView::PlaylistDockView(const QString &obsLocale, QWidget *parent)
 	nextName_->setStyleSheet(QStringLiteral("color: %1;").arg(gold.name()));
 	status_->setObjectName(QStringLiteral("plDockStatus"));
 	status_->setFont(dockFont(8, false));
+	update_->setObjectName(QStringLiteral("plDockUpdate"));
+	update_->setFont(dockFont(8, false));
+	update_->setWordWrap(true);
+	update_->setTextFormat(Qt::RichText);
+	update_->setOpenExternalLinks(false);
+	update_->setTextInteractionFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
+	update_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+	update_->setStyleSheet(QStringLiteral("color: %1;").arg(lilac.name()));
+	update_->setVisible(false);
 	notice_->setObjectName(QStringLiteral("plDockNotice"));
 	notice_->setFont(dockFont(8, false));
 	notice_->setWordWrap(true);
@@ -593,6 +607,7 @@ PlaylistDockView::PlaylistDockView(const QString &obsLocale, QWidget *parent)
 	body->addLayout(grid);
 	body->addWidget(status_);
 	body->addLayout(footer);
+	body->addWidget(update_);
 	body->addWidget(notice_);
 
 	connect(picker_, &QComboBox::currentIndexChanged, this, [this](int index) {
@@ -610,6 +625,7 @@ PlaylistDockView::PlaylistDockView(const QString &obsLocale, QWidget *parent)
 	connect(shuffle_, &QPushButton::toggled, this, [this](bool on) { Q_EMIT shuffleToggled(on); });
 	connect(properties_, &QPushButton::clicked, this, [this]() { Q_EMIT propertiesPressed(); });
 	connect(help_, &QPushButton::clicked, this, [this]() { Q_EMIT helpPressed(); });
+	connect(update_, &QLabel::linkActivated, this, [this](const QString &) { Q_EMIT updatePressed(); });
 	connect(apply_, &QPushButton::clicked, this, [this]() { Q_EMIT applyWaitingPressed(); });
 	connect(follow_, &QPushButton::toggled, this, [this](bool on) {
 		if (on)
@@ -847,6 +863,25 @@ void PlaylistDockView::showNotice(const QString &words)
 	notice_->setToolTip(words);
 	notice_->setVisible(true);
 	noticeTimer_->start();
+}
+
+void PlaylistDockView::setUpdateLine(const QString &version)
+{
+	if (version == updateVersion_)
+		return;
+	updateVersion_ = version;
+	if (version.isEmpty()) {
+		update_->clear();
+		update_->setVisible(false);
+		return;
+	}
+	struct dstr line = {0};
+	const QByteArray ver = version.toUtf8();
+	const QByteArray colour = linkColour_.toUtf8();
+	pl_update_line_html(&line, ver.constData(), colour.constData());
+	update_->setText(QString::fromUtf8(line.array ? line.array : ""));
+	dstr_free(&line);
+	update_->setVisible(true);
 }
 
 void PlaylistDockView::setControlsEnabled(bool on)

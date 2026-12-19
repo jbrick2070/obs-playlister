@@ -175,6 +175,8 @@ public:
 	void clearSource();
 	/* A line under the footer that hides again after 10 s */
 	void showNotice(const QString &text);
+	/* the newer-version line under the footer; an empty version hides it; the same version again changes nothing */
+	void setUpdateLine(const QString &version);
 	/* Every pill but Help; Play/Pause stays off on an error */
 	void setControlsEnabled(bool on);
 	/* The list (a reset); the selected line and the top line stay where they were, by identity */
@@ -192,6 +194,7 @@ public:
 	QString nowText() const { return nowName_->fullText(); }
 	QString nextText() const { return nextName_->fullText(); }
 	QString statusText() const { return status_->fullText(); }
+	QLabel *updateLabel() const { return update_; }
 	QLabel *noticeLabel() const { return notice_; }
 	QPushButton *transportPill(DockTransport action) const;
 	QPushButton *loopPill() const { return loop_; }
@@ -217,6 +220,8 @@ Q_SIGNALS:
 	void shuffleToggled(bool on);
 	void propertiesPressed();
 	void helpPressed();
+	/* the line's Download link; it carries no address */
+	void updatePressed();
 	/* a line was double-clicked, or Enter or Return pressed on it */
 	void itemActivated(const QString &identity);
 	void applyWaitingPressed();
@@ -245,6 +250,7 @@ private:
 	DockElidedLabel *nowName_;
 	DockElidedLabel *nextName_;
 	DockElidedLabel *status_;
+	QLabel *update_;
 	QLabel *notice_;
 	QTimer *noticeTimer_;
 	QPushButton *previous_;
@@ -267,4 +273,6 @@ private:
 	/* what the state pill and the status were last styled for: a style sheet is set again only when it changes */
 	int styledState_ = -1;
 	int styledLevel_ = -1;
+	QString updateVersion_;
+	QString linkColour_;
 };

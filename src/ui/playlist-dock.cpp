@@ -38,6 +38,8 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include "obs/dock-feed.h"
 #include "obs/help-open.h"
 #include "obs/help-url.h"
+#include "obs/update-check.h"
+#include "obs/updater.h"
 #include "ui/playlist-dock-view.hpp"
 
 namespace {
@@ -90,6 +92,13 @@ void dock_help_waited(void *ctx, bool ok)
 		obs_log(LOG_WARNING, "Help: no web browser opened");
 }
 
+void dock_update_waited(void *ctx, bool ok)
+{
+	(void)ctx;
+	if (!ok)
+		obs_log(LOG_WARNING, "update check: no web browser opened");
+}
+
 bool sameSources(const QList<SourceChoice> &a, const QList<SourceChoice> &b)
 {
 	if (a.size() != b.size())
@@ -120,6 +129,7 @@ public:
 		connect(view_, &PlaylistDockView::shuffleToggled, this, [this](bool on) { setOption("shuffle", on); });
 		connect(view_, &PlaylistDockView::propertiesPressed, this, [this]() { openProperties(); });
 		connect(view_, &PlaylistDockView::helpPressed, this, [this]() { openHelp(); });
+		connect(view_, &PlaylistDockView::updatePressed, this, [this]() { openUpdatePage(); });
 		connect(view_, &PlaylistDockView::itemActivated, this,
 			[this](const QString &identity) { playItem(identity); });
 		connect(view_, &PlaylistDockView::applyWaitingPressed, this, [this]() { applyWaiting(); });
@@ -185,11 +195,13 @@ private:
 		statusDue_ = true;
 		if (!timer_.isActive())
 			timer_.start();
+		pl_updater_moment();
 		tick();
 	}
 
 	void tick()
 	{
+		refreshUpdateLine();
 		ticks_++;
 		const bool fresh = fresh_;
 		if (fresh || enumerateNow_ || ticks_ % kEnumerateEvery == 0)
@@ -462,6 +474,28 @@ private:
 		const char *values[] = {url};
 		pl_text_cat(&notice, pl_text("HelpNoBrowser", "No web browser opened. The help is at %1"), values, 1);
 		view_->showNotice(QString::fromUtf8(notice.array ? notice.array : url));
+		dstr_free(&notice);
+	}
+
+	void refreshUpdateLine()
+	{
+		char version[PL_VERSION_TEXT_SIZE];
+		view_->setUpdateLine(pl_updater_newer(version, sizeof(version)) ? QString::fromUtf8(version)
+										: QString());
+	}
+
+	void openUpdatePage()
+	{
+		obs_log(LOG_INFO, "update check: opening %s", PL_UPDATE_PAGE_URL);
+		if (pl_help_open(PL_UPDATE_PAGE_URL, dock_update_waited, nullptr) != PL_HELP_OPEN_FAILED)
+			return;
+		obs_log(LOG_WARNING, "update check: no web browser opened; the download page is at %s",
+			PL_UPDATE_PAGE_URL);
+		struct dstr notice = {};
+		const char *values[] = {PL_UPDATE_PAGE_URL};
+		pl_text_cat(&notice, pl_text("Update.NoBrowser", "No web browser opened. The download page is at %1"),
+			    values, 1);
+		view_->showNotice(QString::fromUtf8(notice.array ? notice.array : PL_UPDATE_PAGE_URL));
 		dstr_free(&notice);
 	}
 
