@@ -34,13 +34,6 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 static pthread_mutex_t state_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t save_lock = PTHREAD_MUTEX_INITIALIZER;
 
-static const struct pl_update_fetch_api platform_api = {
-	pl_fetch_open,
-	pl_fetch_get_info,
-	pl_fetch_read,
-	pl_fetch_close,
-};
-
 static bool g_open;
 static struct pl_update_store g_store;
 static char *g_path;
@@ -332,6 +325,13 @@ void pl_updater_close(void)
 }
 
 #ifdef PL_UPDATER_TEST_HOOKS
+static const struct pl_update_fetch_api platform_api = {
+	pl_fetch_open,
+	pl_fetch_get_info,
+	pl_fetch_read,
+	pl_fetch_close,
+};
+
 void pl_updater_use_fetch_api(const struct pl_update_fetch_api *api)
 {
 	pthread_mutex_lock(&state_lock);
