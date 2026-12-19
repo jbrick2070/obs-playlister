@@ -18,3 +18,5 @@ RUNNING 2026-12-19T00:55Z
 Sprint 3: 59/59 ctest pass, all 13 locales measured at 320 px, update-kit/screens/dock-update.png verified (line under Properties/Help pills, Download in gold, nothing cut; only dock-update.png kept), review PASS (no bugs).
 RUNNING 2026-12-19T01:00Z
 Sprint 4: review PASS with fixes; added U.3/U.5/U.6 preconditions in TESTING.md (kept README/CHANGELOG wording per card).
+RUNNING 2026-12-19T01:04Z
+Round 2: 2026-12-19T01:06Z - Sprints 3-4 complete (clean build, 59/59 ctest, formatters/BOM/CRLF/banned clean, both Sonnet 5.5 reviews PASS); pushing main.
