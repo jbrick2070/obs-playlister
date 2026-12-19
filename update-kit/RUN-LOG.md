@@ -20,3 +20,7 @@ RUNNING 2026-12-19T01:00Z
 Sprint 4: review PASS with fixes; added U.3/U.5/U.6 preconditions in TESTING.md (kept README/CHANGELOG wording per card).
 RUNNING 2026-12-19T01:04Z
 Round 2: 2026-12-19T01:06Z - Sprints 3-4 complete (clean build, 59/59 ctest, formatters/BOM/CRLF/banned clean, both Sonnet 5.5 reviews PASS); pushing main.
+Round 2 CI green (run 50422914456 on main, commit 8d391b0fa98e020323798561247b83ff8842a6cb): all jobs passed; 0 'update check' lines in Ubuntu harness.
+Round 3 start commit: 8d391b0fa98e020323798561247b83ff8842a6cb
+RUNNING 2026-12-19T01:12Z
+Sprint 5: 59/59 ctest pass (check-manifest verified 1.10.0), review PASS (no real bugs).

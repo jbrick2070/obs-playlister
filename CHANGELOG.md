@@ -6,7 +6,9 @@ version numbers are the ones in `buildspec.json`.
 
 ## [Unreleased]
 
-None of it has been tried by hand in OBS yet (TESTING.md, "Update check (unreleased)").
+## [1.10.0] - 2026-12-18
+
+None of it has been tried by hand in OBS yet (TESTING.md, "Update check (1.10.0)").
 
 ### Added
 
@@ -504,6 +506,7 @@ The manual checks in OBS (TESTING.md) are still pending.
 
 - The original Media Playlist Source, renamed and built for OBS 33.
 
+[1.10.0]: https://github.com/jbrick2070/obs-playlister/compare/1.9.0...1.10.0
 [1.9.0]: https://github.com/jbrick2070/obs-playlister/compare/1.8.0...1.9.0
 [1.8.0]: https://github.com/jbrick2070/obs-playlister/compare/1.7.0...1.8.0
 [1.7.0]: https://github.com/jbrick2070/obs-playlister/compare/1.5.1...1.7.0
