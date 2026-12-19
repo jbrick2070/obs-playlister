@@ -177,6 +177,15 @@ add_test(NAME test-dock-view COMMAND test-dock-view)
 set_tests_properties(test-dock-view PROPERTIES ENVIRONMENT_MODIFICATION "${_ui_test_environment}")
 # User-visible text by locale key, with English when no locale is loaded, and placeholders (R-I18N-1, R-I18N-2)
 obs_playlister_add_test(test-text test-text.c "${_core}/text.c")
+# The update check's pure parts: versions, GitHub's reply, update-check.json and the 24 h rule (R-ID-4)
+obs_playlister_add_test(test-version test-version.c "${_core}/version.c")
+obs_playlister_add_test(
+  test-update-check
+  test-update-check.c
+  "${CMAKE_SOURCE_DIR}/src/obs/update-check.c"
+  "${_core}/version.c"
+  "${_core}/text.c"
+)
 # The Help button (design v2 A6): the suite's shared language vectors, the page URL, and on macOS and Linux the
 # opener's child (a later failure is reported, every child is reaped, an opener outliving unload is no zombie). It
 # never opens a browser.

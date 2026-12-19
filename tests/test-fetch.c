@@ -69,6 +69,7 @@ static SOCKET second_listener = INVALID_SOCKET;
 static uint16_t second_port;
 static os_event_t *release_hangs; /* manual reset: hanging connections give up */
 static volatile long connections;
+static volatile long moved_to_requests;
 /* the request each open connection is serving, so a connection left open can be named */
 #define MAX_LIVE 64
 static pthread_mutex_t live_mutex = PTHREAD_MUTEX_INITIALIZER;
@@ -238,6 +239,35 @@ static void *serve(void *param)
 		/* a 50 MB video: only the headers are sent, so a client that read the body would hang */
 		send_text(s, "HTTP/1.1 200 OK\r\nContent-Type: video/mp4\r\nContent-Length: 52428800\r\n\r\n");
 		hang();
+	} else if (strcmp(path, "/accept") == 0) {
+		char sent[256] = "none";
+		const char *header = strstr(request, "\r\nAccept: ");
+		if (header)
+			sscanf(header + 10, "%255[^\r]", sent);
+		dstr_printf(&reply, "HTTP/1.1 200 OK\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
+			    strlen(sent), sent);
+		send_text(s, reply.array);
+	} else if (strcmp(path, "/cookie-set") == 0) {
+		send_text(s, "HTTP/1.1 302 Found\r\nSet-Cookie: pl=1; Path=/\r\nLocation: /cookie-echo\r\n"
+			     "Content-Length: 0\r\nConnection: close\r\n\r\n");
+	} else if (strcmp(path, "/cookie-echo") == 0) {
+		char sent[256] = "none";
+		const char *header = strstr(request, "\r\nCookie: ");
+		if (header)
+			sscanf(header + 10, "%255[^\r]", sent);
+		dstr_printf(&reply, "HTTP/1.1 200 OK\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
+			    strlen(sent), sent);
+		send_text(s, reply.array);
+	} else if (strcmp(path, "/moved") == 0) {
+		const char *body = "{\"message\":\"Moved Permanently\"}";
+		dstr_printf(&reply,
+			    "HTTP/1.1 301 Moved Permanently\r\nLocation: /moved-to\r\n"
+			    "Content-Type: application/json\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
+			    strlen(body), body);
+		send_text(s, reply.array);
+	} else if (strcmp(path, "/moved-to") == 0) {
+		os_atomic_inc_long(&moved_to_requests);
+		send_text(s, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok");
 	} else {
 		send_text(s, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
 	}
@@ -492,7 +522,35 @@ static void test_redirects(void)
 	close_and_check(fetch);
 }
 
+static void test_redirect_refused(void)
+{
+	os_atomic_set_long(&moved_to_requests, 0);
+	struct pl_fetch_options options;
+	options_for_test(&options);
+	options.max_redirects = 0;
+
+	struct pl_fetch *fetch = open_expect("/moved", &options, PL_FETCH_TOO_MANY_REDIRECTS);
+	const struct pl_fetch_info *info = pl_fetch_get_info(fetch);
+	assert(info->status == 301 && info->redirects == 0);
+	close_and_check(fetch);
+	assert(os_atomic_load_long(&moved_to_requests) == 0);
+
+	fetch = open_expect("/ok", &options, PL_FETCH_OK);
+	close_and_check(fetch);
+}
+
 /* The body of a small response */
+static char *body_with(const char *path, const struct pl_fetch_options *options, enum pl_fetch_result *result)
+{
+	struct pl_fetch *fetch = pl_fetch_open(url(path), options, result);
+	char *body = NULL;
+	size_t size = 0;
+	if (*result == PL_FETCH_OK)
+		*result = pl_fetch_read(fetch, 1024, false, &body, &size);
+	close_and_check(fetch);
+	return body;
+}
+
 static char *body_of(const char *address, enum pl_fetch_result *result)
 {
 	struct pl_fetch_options options;
@@ -581,6 +639,30 @@ static void test_final_url_credentials(void)
 		}
 		close_and_check(fetch);
 	}
+}
+
+static void test_accept_and_cookies(void)
+{
+	struct pl_fetch_options options;
+	enum pl_fetch_result result;
+
+	options_for_test(&options);
+	options.accept = "application/vnd.github+json";
+	char *body = body_with("/accept", &options, &result);
+	if (result != PL_FETCH_OK || !body || strcmp(body, "application/vnd.github+json") != 0) {
+		fprintf(stderr, "accept: result %d, the server got \"%s\"\n", result, body ? body : "(no body)");
+		assert(false);
+	}
+	bfree(body);
+
+	options_for_test(&options);
+	options.no_cookies = true;
+	body = body_with("/cookie-set", &options, &result);
+	if (result != PL_FETCH_OK || !body || strcmp(body, "none") != 0) {
+		fprintf(stderr, "no_cookies: result %d, the server got \"%s\"\n", result, body ? body : "(no body)");
+		assert(false);
+	}
+	bfree(body);
 }
 
 static void set_environment(const char *name, const char *value)
@@ -879,8 +961,10 @@ int main(void)
 
 	test_ok();
 	test_redirects();
+	test_redirect_refused();
 	test_credentials();
 	test_final_url_credentials();
+	test_accept_and_cookies();
 	test_proxy();
 	test_status();
 	test_sizes();

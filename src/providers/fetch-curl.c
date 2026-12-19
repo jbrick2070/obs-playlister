@@ -58,13 +58,16 @@ enum body_mode {
 struct pl_fetch {
 	CURL *easy;
 	CURLM *multi;
+	struct curl_slist *headers; /* the Accept header; freed after the easy handle */
 	struct pl_stop *stop;
 	uint64_t deadline_ns;
+	uint32_t max_redirects;
 	struct pl_fetch_info info;
-	bool header_encoded;  /* the response whose headers are coming has a Content-Encoding */
-	bool header_location; /* ... and a Location, so libcurl follows it */
-	bool header_to_http;  /* ... which is an absolute http:// address */
-	bool header_to_https; /* ... or an absolute https:// one */
+	bool header_encoded;        /* the response whose headers are coming has a Content-Encoding */
+	bool header_location;       /* ... and a Location, so libcurl follows it */
+	bool header_location_value; /* the last response's Location had a value */
+	bool header_to_http;        /* ... which is an absolute http:// address */
+	bool header_to_https;       /* ... or an absolute https:// one */
 	long header_status;
 	bool secure;           /* the request whose response is coming went over https */
 	bool redirect_refused; /* a redirect from https to http was refused (fetch.h) */
@@ -120,6 +123,7 @@ static size_t on_header(char *line, size_t size, size_t count, void *data)
 	if (length >= 5 && strncmp(line, "HTTP/", 5) == 0) {
 		fetch->header_encoded = false;
 		fetch->header_location = false;
+		fetch->header_location_value = false;
 		fetch->header_to_http = false;
 		fetch->header_to_https = false;
 		/* "HTTP/1.1 200 OK": the digits after the first space (the line has no terminating NUL) */
@@ -136,6 +140,8 @@ static size_t on_header(char *line, size_t size, size_t count, void *data)
 		size_t at = strlen("Location:");
 		while (at < length && (line[at] == ' ' || line[at] == '\t'))
 			at++;
+		if (at < length && line[at] != '\r' && line[at] != '\n')
+			fetch->header_location_value = true;
 		fetch->header_to_http = length - at >= 7 && astrcmpi_n(line + at, "http://", 7) == 0;
 		fetch->header_to_https = length - at >= 8 && astrcmpi_n(line + at, "https://", 8) == 0;
 	} else if ((length == 2 && line[0] == '\r' && line[1] == '\n') || (length == 1 && line[0] == '\n')) {
@@ -330,6 +336,7 @@ struct pl_fetch *pl_fetch_open(const char *url, const struct pl_fetch_options *o
 	struct pl_fetch *fetch = bzalloc(sizeof(*fetch));
 	fetch->stop = options->stop;
 	fetch->deadline_ns = os_gettime_ns() + (uint64_t)options->deadline_ms * 1000000;
+	fetch->max_redirects = options->max_redirects;
 	fetch->mode = BODY_PAUSE;
 
 	pthread_once(&global_once, global_init);
@@ -375,6 +382,16 @@ struct pl_fetch *pl_fetch_open(const char *url, const struct pl_fetch_options *o
 	bfree(user);
 	bfree(password);
 	curl_easy_setopt(easy, CURLOPT_USERAGENT, options->user_agent);
+	if (options->accept) {
+		struct dstr text = {0};
+		dstr_printf(&text, "Accept: %s", options->accept);
+		fetch->headers = curl_slist_append(NULL, text.array);
+		dstr_free(&text);
+		if (fetch->headers)
+			curl_easy_setopt(easy, CURLOPT_HTTPHEADER, fetch->headers);
+	}
+	/* no_cookies: libcurl keeps and sends no cookie unless CURLOPT_COOKIEFILE or CURLOPT_COOKIEJAR is set, and
+	 * neither is */
 	/* plain http and https only, for the first request and every redirect (R-REM-1) */
 	if (curl_easy_setopt(easy, CURLOPT_PROTOCOLS_STR, "http,https") != CURLE_OK ||
 	    curl_easy_setopt(easy, CURLOPT_REDIR_PROTOCOLS_STR, "http,https") != CURLE_OK) {
@@ -430,7 +447,12 @@ struct pl_fetch *pl_fetch_open(const char *url, const struct pl_fetch_options *o
 	}
 	take_headers(fetch);
 	if (fetch->info.status < 200 || fetch->info.status > 299) {
-		*result = PL_FETCH_HTTP_STATUS;
+		/* a redirect that ended the transfer at the limit, as WinHTTP's 3xx check in start */
+		if (fetch->info.status >= 300 && fetch->info.status < 400 &&
+		    fetch->info.redirects >= fetch->max_redirects && fetch->header_location_value)
+			*result = PL_FETCH_TOO_MANY_REDIRECTS;
+		else
+			*result = PL_FETCH_HTTP_STATUS;
 		return fetch;
 	}
 	fetch->opened = true;
@@ -497,6 +519,7 @@ void pl_fetch_close(struct pl_fetch *fetch)
 		curl_multi_remove_handle(fetch->multi, fetch->easy);
 	if (fetch->easy)
 		curl_easy_cleanup(fetch->easy);
+	curl_slist_free_all(fetch->headers);
 	if (fetch->multi)
 		curl_multi_cleanup(fetch->multi);
 	bfree(fetch->body);

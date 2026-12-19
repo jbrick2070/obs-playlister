@@ -643,14 +643,36 @@ static enum pl_fetch_result start(struct pl_fetch *fetch, const char *url, const
 		result = failure(fetch, GetLastError(), false);
 		goto done;
 	}
+	if (options->no_cookies) {
+		DWORD feature = WINHTTP_DISABLE_COOKIES;
+		if (!WinHttpSetOption(fetch->request, WINHTTP_OPTION_DISABLE_FEATURE, &feature, sizeof(feature))) {
+			result = failure(fetch, GetLastError(), false);
+			goto done;
+		}
+	}
+	if (options->accept) {
+		struct dstr line = {0};
+		dstr_printf(&line, "Accept: %s", options->accept);
+		wchar_t *header = to_wide(line.array);
+		dstr_free(&line);
+		bool added = header && WinHttpAddRequestHeaders(fetch->request, header, (DWORD)-1L,
+								WINHTTP_ADDREQ_FLAG_ADD | WINHTTP_ADDREQ_FLAG_REPLACE);
+		DWORD err = added ? 0 : (header ? GetLastError() : ERROR_OUTOFMEMORY);
+		bfree(header);
+		if (!added) {
+			result = failure(fetch, err, false);
+			goto done;
+		}
+	}
 
 	DWORD redirects = fetch->max_redirects;
 	DWORD decompression = WINHTTP_DECOMPRESSION_FLAG_ALL;
-	/* fetch.h: never from https to http. WinHTTP's default, set here so that it is the plugin's rule and not a
-	 * default that could change. */
-	DWORD redirect_policy = WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP;
-	if (!WinHttpSetOption(fetch->request, WINHTTP_OPTION_MAX_HTTP_AUTOMATIC_REDIRECTS, &redirects,
-			      sizeof(redirects)) ||
+	/* fetch.h: never from https to http. 0: no redirect is followed; WinHTTP hands back the 3xx, and the check
+	 * after exchange makes it PL_FETCH_TOO_MANY_REDIRECTS. */
+	DWORD redirect_policy = fetch->max_redirects == 0 ? WINHTTP_OPTION_REDIRECT_POLICY_NEVER
+							  : WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP;
+	if ((fetch->max_redirects > 0 && !WinHttpSetOption(fetch->request, WINHTTP_OPTION_MAX_HTTP_AUTOMATIC_REDIRECTS,
+							   &redirects, sizeof(redirects))) ||
 	    !WinHttpSetOption(fetch->request, WINHTTP_OPTION_REDIRECT_POLICY, &redirect_policy,
 			      sizeof(redirect_policy)) ||
 	    !WinHttpSetOption(fetch->request, WINHTTP_OPTION_DECOMPRESSION, &decompression, sizeof(decompression))) {

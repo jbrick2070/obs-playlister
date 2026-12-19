@@ -80,6 +80,8 @@ target_sources(
     src/obs/help-open.c
     src/obs/help-button.h
     src/obs/help-button.c
+    src/obs/update-check.h
+    src/obs/update-check.c
     src/obs/playlister-source.c
     src/obs/player.h
     src/obs/player.c
@@ -137,6 +139,8 @@ target_sources(
     src/core/text.c
     src/core/url.h
     src/core/url.c
+    src/core/version.h
+    src/core/version.c
     src/providers/fetch.h
     src/providers/fold-key.h
     src/providers/os.h

@@ -48,7 +48,10 @@ with this program. If not, see <https://www.gnu.org/licenses/>
  *   unless no_proxy names the host of the address, which is then asked directly. On Windows a proxy value that is
  *   not a plain http proxy (another scheme, or a user name in it) is passed over, and no_proxy takes host names,
  *   with or without a port (a port is compared with the first address's), but no address ranges (10.0.0.0/8).
- * - Certificates are checked, always. */
+ * - Certificates are checked, always.
+ * - With accept set, the request has an Accept header with that value. With no_cookies, no cookie is kept or sent:
+ *   WinHTTP's cookie handling is turned off (WINHTTP_DISABLE_COOKIES); libcurl keeps none unless asked, and it is not
+ *   asked. */
 
 /* Each fetch ends in exactly one of these (R-REM-5) */
 enum pl_fetch_result {
@@ -87,7 +90,11 @@ struct pl_fetch_options {
 	uint32_t deadline_ms;   /* across redirects and body reads; 60000 */
 	uint32_t connect_ms;    /* resolve, connect and send each; 10000 */
 	uint32_t receive_ms;    /* 30000 */
-	uint32_t max_redirects; /* 5 */
+	uint32_t max_redirects; /* 5; 0: every redirect is refused (PL_FETCH_TOO_MANY_REDIRECTS, with the 3xx as the
+				 * status; on libcurl one from https to http is PL_FETCH_NETWORK_ERROR with
+				 * PL_FETCH_FAILURE_REDIRECT_REFUSED, as for any https-to-http redirect) */
+	const char *accept;     /* the Accept header's value; NULL: the backend's default */
+	bool no_cookies;        /* true: no cookie is kept or sent */
 };
 
 /* The R-REM-5 values */
