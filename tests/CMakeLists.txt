@@ -269,6 +269,12 @@ add_test(
   NAME check-help-row
   COMMAND "${CMAKE_COMMAND}" "-DSOURCE_DIR=${CMAKE_SOURCE_DIR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/check-help-row.cmake"
 )
+# the update check lifecycle wiring and task-queue rules (R-ID-4, R-BEH-1)
+add_test(
+  NAME check-update-wiring
+  COMMAND
+    "${CMAKE_COMMAND}" "-DSOURCE_DIR=${CMAKE_SOURCE_DIR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/check-update-wiring.cmake"
+)
 set(
   _list_parse
   "${_core}/list-parse.c"
@@ -363,6 +369,36 @@ endif()
 foreach(_test IN ITEMS test-provider-folder test-provider-list test-fetch)
   target_link_libraries(${_test} PRIVATE plugin-support)
 endforeach()
+# The update check against a stand-in fetcher on libobs's task queue: on, off, the 24 h rule, the hour after no answer,
+# the answer kept, a stop within 1 s (R-ID-4). No request leaves the test.
+if(WIN32)
+  obs_playlister_add_test(
+    test-updater
+    test-updater.c
+    "${CMAKE_SOURCE_DIR}/src/obs/updater.c"
+    "${CMAKE_SOURCE_DIR}/src/obs/update-check.c"
+    "${_core}/version.c"
+    "${_core}/text.c"
+    "${_core}/url.c"
+    "${_providers}/fetch-winhttp.c"
+    "${_providers}/os-win.c"
+  )
+  target_link_libraries(test-updater PRIVATE plugin-support winhttp)
+else()
+  obs_playlister_add_test(
+    test-updater
+    test-updater.c
+    "${CMAKE_SOURCE_DIR}/src/obs/updater.c"
+    "${CMAKE_SOURCE_DIR}/src/obs/update-check.c"
+    "${_core}/version.c"
+    "${_core}/text.c"
+    "${_core}/url.c"
+    "${_providers}/fetch-curl.c"
+    "${_providers}/os-posix.c"
+  )
+  target_link_libraries(test-updater PRIVATE plugin-support CURL::libcurl Threads::Threads)
+endif()
+target_compile_definitions(test-updater PRIVATE PL_UPDATER_TEST_HOOKS)
 foreach(_test IN ITEMS test-provider-folder test-provider-list)
   if(WIN32)
     target_link_libraries(${_test} PRIVATE winhttp)

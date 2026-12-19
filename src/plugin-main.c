@@ -17,6 +17,7 @@ You should have received a copy of the GNU General Public License along
 with this program. If not, see <https://www.gnu.org/licenses/>
 */
 
+#include <obs-frontend-api.h>
 #include <obs-module.h>
 #include <plugin-support.h>
 #include <string.h>
@@ -25,6 +26,8 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include "core/text.h"
 #include "obs/vendor.h"
 #include "obs/help-open.h"
+#include "obs/update-check.h"
+#include "obs/updater.h"
 #include "ui/playlist-dock.h"
 #include "providers/provider.h"
 
@@ -35,6 +38,20 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 OBS_DECLARE_MODULE()
 
 extern struct obs_source_info media_playlist_source_info;
+
+static bool g_updater_callback;
+
+static void updater_event(enum obs_frontend_event event, void *unused)
+{
+	UNUSED_PARAMETER(unused);
+	if (event == OBS_FRONTEND_EVENT_FINISHED_LOADING) {
+		pl_updater_moment();
+	} else if (event == OBS_FRONTEND_EVENT_EXIT) {
+		pl_updater_close();
+		obs_frontend_remove_event_callback(updater_event, NULL);
+		g_updater_callback = false;
+	}
+}
 
 /* The module's texts, as OBS_MODULE_USE_DEFAULT_LOCALE(PLUGIN_NAME, "en-US") defines them, written out because of
  * obs_module_free_locale: OBS calls it before obs_module_unload, and the workers of retired providers (R-THR-3),
@@ -63,6 +80,7 @@ void obs_module_set_locale(const char *locale)
 
 void obs_module_free_locale(void)
 {
+	pl_updater_close();
 	pl_provider_reaper_shutdown();
 	pl_text_set_lookup(NULL);
 	text_lookup_destroy(obs_module_lookup);
@@ -104,6 +122,12 @@ bool obs_module_load(void)
 	obs_register_source(&media_playlist_source_info);
 	/* R-DOCK-1: the Playlist dock, before OBS restores where the docks were */
 	pl_dock_load();
+	char *store = obs_module_config_path(PL_UPDATE_STORE_FILE);
+	if (store)
+		pl_updater_open(store, PLUGIN_VERSION);
+	bfree(store);
+	obs_frontend_add_event_callback(updater_event, NULL);
+	g_updater_callback = true;
 #ifdef TEST_SHUFFLER
 	test_shuffler();
 #endif
@@ -119,6 +143,11 @@ void obs_module_post_load(void)
 void obs_module_unload(void)
 {
 	pl_dock_unload();
+	if (g_updater_callback) {
+		obs_frontend_remove_event_callback(updater_event, NULL);
+		g_updater_callback = false;
+	}
+	pl_updater_close();
 	pl_vendor_unload();
 	/* R-UX-24: the thread watching Help openers (macOS, Linux) is joined, so it never runs this module's code after it */
 	pl_help_open_shutdown();

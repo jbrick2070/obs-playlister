@@ -82,6 +82,8 @@ target_sources(
     src/obs/help-button.c
     src/obs/update-check.h
     src/obs/update-check.c
+    src/obs/updater.h
+    src/obs/updater.c
     src/obs/playlister-source.c
     src/obs/player.h
     src/obs/player.c

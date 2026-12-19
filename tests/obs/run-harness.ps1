@@ -73,6 +73,9 @@ if (Test-Path $backup) { throw "a backup from an earlier run exists: $backup" }
 $userIni = Join-Path $ObsRoot 'config\obs-studio\user.ini'
 $userIniBackup = "$userIni.harness-backup"
 if (Test-Path $userIniBackup) { throw "a backup from an earlier run exists: $userIniBackup" }
+$updateFile = Join-Path $ObsRoot 'config\obs-studio\plugin_config\obs-playlister\update-check.json'
+$updateBackup = "$updateFile.harness-backup"
+if (Test-Path $updateBackup) { throw "a backup from an earlier run exists: $updateBackup" }
 
 # the plugin folder may be a junction or link to the installed plugin; it is never deleted through (see the header)
 $target = Join-Path $ObsRoot 'plugins\obs-playlister'
@@ -116,6 +119,7 @@ finally {
 Copy-Item $collection $backup
 $obs = $null
 $failed = $true
+$updateCreated = $false
 $emptyFolder = $null
 $mediaFolder = $null
 $mediaJunction = $null
@@ -142,6 +146,14 @@ try {
 		[IO.File]::WriteAllText($userIni, $ini, (New-Object Text.UTF8Encoding $false))
 	}
 	elseif ($Language) { throw "no $userIni to set the language in (start this OBS once first)" }
+	if (Test-Path $updateFile) {
+		Copy-Item $updateFile $updateBackup
+	}
+	else {
+		$updateCreated = $true
+		New-Item -ItemType Directory -Force (Split-Path $updateFile) | Out-Null
+	}
+	[IO.File]::WriteAllText($updateFile, '{"enabled": false}', (New-Object Text.UTF8Encoding $false))
 	$emptyFolder = Join-Path ([IO.Path]::GetTempPath()) ('playlister-harness-empty-' + [guid]::NewGuid().ToString('N'))
 	New-Item -ItemType Directory $emptyFolder | Out-Null
 	$env:PLAYLISTER_HARNESS_EMPTY_FOLDER = $emptyFolder -replace '\\', '/'
@@ -348,6 +360,17 @@ finally {
 			Remove-Item $userIniBackup -Force
 		}
 		catch { "warning: could not restore ${userIni} from ${userIniBackup}: $_" }
+	}
+	if (Test-Path $updateBackup) {
+		try {
+			Copy-Item $updateBackup $updateFile -Force
+			Remove-Item $updateBackup -Force
+		}
+		catch { "warning: could not restore ${updateFile} from ${updateBackup}: $_" }
+	}
+	elseif ($updateCreated -and (Test-Path $updateFile)) {
+		try { Remove-Item $updateFile -Force }
+		catch { "warning: could not remove ${updateFile}: $_" }
 	}
 	Remove-Item Env:\PLAYLISTER_HARNESS_FILES -ErrorAction SilentlyContinue
 	Remove-Item Env:\PLAYLISTER_LOCALE_FILE -ErrorAction SilentlyContinue

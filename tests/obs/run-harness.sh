@@ -86,6 +86,9 @@ ffmpeg -loglevel error -y -f lavfi -i "color=c=steelblue:size=320x180" -frames:v
 export XDG_CONFIG_HOME="${work}/config"
 config="${XDG_CONFIG_HOME}/obs-studio"
 mkdir -p "${config}/basic/scenes" "${config}/basic/profiles/Harness" "${config}/logs"
+# the update check stays off: no test asks GitHub
+mkdir -p "${config}/plugin_config/obs-playlister"
+printf '{"enabled": false}\n' > "${config}/plugin_config/obs-playlister/update-check.json"
 # FirstRun skips the auto-configuration wizard; Studio Mode stays off, as a preview scene never plays
 for ini in global.ini user.ini; do
 	cat > "${config}/${ini}" << EOF
