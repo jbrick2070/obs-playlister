@@ -66,6 +66,9 @@ void pl_updater_use_fetch_api(const struct pl_update_fetch_api *api);
 /* Replaces the wall clock (Unix seconds) for tests; NULL restores pl_utc_now_ms() / 1000 */
 void pl_updater_set_clock_for_test(int64_t (*clock)(void));
 
+/* Runs after the schedule is saved, before the worker decides whether to start the request. */
+void pl_updater_set_before_fetch_for_test(void (*before_fetch)(void));
+
 /* Waits until every task currently queued has finished; returns at once when no queue exists */
 void pl_updater_wait_for_test(void);
 #endif

@@ -50,6 +50,9 @@ static struct pl_update_fetch_api g_fetch_api = {
 	pl_fetch_close,
 };
 static int64_t (*g_clock)(void);
+#ifdef PL_UPDATER_TEST_HOOKS
+static void (*g_before_fetch)(void);
+#endif
 
 static int64_t now_seconds_locked(void)
 {
@@ -82,17 +85,27 @@ static void check_task(void *unused)
 
 	pthread_mutex_lock(&state_lock);
 	struct pl_stop *stop = g_stop;
+	if (!g_open || !g_store.enabled || !stop || pl_stop_is_set(stop)) {
+		g_checking = false;
+		pthread_mutex_unlock(&state_lock);
+		return;
+	}
 	int64_t started = g_check_start;
+	int64_t previous = g_store.last_check;
+	g_store.last_check = started;
 	char agent[sizeof(g_agent)];
 	memcpy(agent, g_agent, sizeof(agent));
 	struct pl_update_fetch_api api = g_fetch_api;
+#ifdef PL_UPDATER_TEST_HOOKS
+	void (*before_fetch)(void) = g_before_fetch;
+#endif
 	pthread_mutex_unlock(&state_lock);
 
-	if (!stop || pl_stop_is_set(stop))
-		return;
-
 	save_store();
-	obs_log(LOG_INFO, "update check: asking GitHub for the newest version");
+#ifdef PL_UPDATER_TEST_HOOKS
+	if (before_fetch)
+		before_fetch();
+#endif
 
 	struct pl_fetch_options options;
 	pl_fetch_default_options(&options);
@@ -105,6 +118,18 @@ static void check_task(void *unused)
 	options.accept = PL_UPDATE_ACCEPT;
 	options.no_cookies = true;
 
+	/* A user may have switched checks off during the save. Keep the previous schedule if we skip the request. */
+	pthread_mutex_lock(&state_lock);
+	if (!g_open || !g_store.enabled || pl_stop_is_set(stop)) {
+		g_store.last_check = previous;
+		g_checking = false;
+		pthread_mutex_unlock(&state_lock);
+		save_store();
+		return;
+	}
+	pthread_mutex_unlock(&state_lock);
+
+	obs_log(LOG_INFO, "update check: asking GitHub for the newest version");
 	enum pl_fetch_result result = PL_FETCH_NETWORK_ERROR;
 	struct pl_fetch *fetch = api.open(PL_UPDATE_API_URL, &options, &result);
 	uint32_t status = 0;
@@ -242,12 +267,9 @@ void pl_updater_moment(void)
 			return;
 		}
 	}
-	int64_t prev_check = g_store.last_check;
 	g_checking = true;
-	g_store.last_check = now;
 	g_check_start = now;
 	if (!os_task_queue_queue_task(g_queue, check_task, NULL)) {
-		g_store.last_check = prev_check;
 		g_checking = false;
 		pthread_mutex_unlock(&state_lock);
 		obs_log(LOG_WARNING, "update check: could not queue the check");
@@ -343,6 +365,13 @@ void pl_updater_set_clock_for_test(int64_t (*clock)(void))
 {
 	pthread_mutex_lock(&state_lock);
 	g_clock = clock;
+	pthread_mutex_unlock(&state_lock);
+}
+
+void pl_updater_set_before_fetch_for_test(void (*before_fetch)(void))
+{
+	pthread_mutex_lock(&state_lock);
+	g_before_fetch = before_fetch;
 	pthread_mutex_unlock(&state_lock);
 }
 

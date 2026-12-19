@@ -230,6 +230,11 @@ static void remove_store_files(const char *path)
 	os_unlink(side);
 }
 
+static void disable_before_fetch(void)
+{
+	pl_updater_set_enabled(false);
+}
+
 int main(void)
 {
 	pl_test_no_crash_dialogs();
@@ -425,6 +430,26 @@ int main(void)
 	assert(strcmp(ver, "1.10.0") == 0);
 	t += PL_UPDATE_DAY_S;
 	set_clock(t);
+	pl_updater_moment();
+	pl_updater_wait_for_test();
+	expected_opens++;
+	assert(get_opens() == expected_opens);
+
+	/* Opting out after saving but before fetching must not send a request or spend the daily check. */
+	int64_t previous = t;
+	t += PL_UPDATE_DAY_S;
+	set_clock(t);
+	pl_updater_set_before_fetch_for_test(disable_before_fetch);
+	pl_updater_moment();
+	pl_updater_wait_for_test();
+	pl_updater_set_before_fetch_for_test(NULL);
+	assert(get_opens() == expected_opens);
+	assert(!pl_updater_enabled());
+	pl_update_store_load(store_path, &loaded);
+	assert(!loaded.enabled && loaded.last_check == previous);
+	assert(strcmp(loaded.latest_seen, "1.10.0") == 0);
+
+	pl_updater_set_enabled(true);
 	pl_updater_moment();
 	pl_updater_wait_for_test();
 	expected_opens++;

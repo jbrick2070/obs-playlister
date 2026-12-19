@@ -6,6 +6,8 @@ version numbers are the ones in `buildspec.json`.
 
 ## [Unreleased]
 
+- Turning off update checks while a check is waiting to start no longer uses up the daily check or sends the queued request.
+
 ## [1.10.0] - 2026-12-18
 
 None of it has been tried by hand in OBS yet (TESTING.md, "Update check (1.10.0)").
@@ -13,8 +15,8 @@ None of it has been tried by hand in OBS yet (TESTING.md, "Update check (1.10.0)
 ### Added
 
 - Playlister checks once a day whether a newer version is out and says so in a quiet line in Properties and in the
-  Playlist panel, with a Download link to the release page. It asks GitHub for the newest version's number and sends
-  nothing else. On by default; turn it off with **Tools → Playlister: check for updates once a day**.
+  Playlist panel, with a Download link to the release page. GitHub sees the installed version and IP address.
+  If there is no response, a check can retry after an hour. Turn it off with **Tools → Playlister: check for updates once a day**.
 
 ## [1.9.0] - 2026-12-18
 

@@ -191,10 +191,12 @@ are dimmed, and **Apply changes** shows up while changes wait.
 
 ## Update check
 
-Once a day Playlister asks GitHub for the number of its newest version. Nothing else is sent; GitHub sees your IP
-address, as with any web page. When a newer version is out, a line near the end of the source's Properties and under
-the buttons of the Playlist panel says so; **Download** opens the release page. Turn it off with
-**Tools → Playlister: check for updates once a day**.
+Playlister checks GitHub for updates when OBS starts or you open Properties or the Playlist panel, at most once
+every 24 hours. If GitHub gives no response, Playlister can try again after an hour. GitHub sees your IP address
+and the installed Playlister version. The check sends no playlists, file paths, or OBS settings.
+
+When a newer version is available, click **Download** near the bottom of Properties or the Playlist panel to open
+the release page. To turn off checks, uncheck **Tools → Playlister: check for updates once a day**.
 
 ## Languages
 
