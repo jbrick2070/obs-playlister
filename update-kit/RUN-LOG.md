@@ -26,3 +26,5 @@ RUNNING 2026-12-19T01:12Z
 Sprint 5: 59/59 ctest pass (check-manifest verified 1.10.0), review PASS (no real bugs).
 RUNNING 2026-12-19T01:14Z
 Round 3: 2026-12-19T01:15Z - Sprint 5 complete (version 1.10.0, clean build, 59/59 ctest, formatters/BOM/CRLF/banned clean, Sonnet 5.5 review PASS); pushing main.
+Release 1.10.0 published: https://github.com/jbrick2070/obs-playlister/releases/tag/1.10.0 (all 8 assets, Sonnet 5.5 reviewed).
+Sprint 6: 2026-12-19T01:29Z - tag 1.10.0 archive sha256 ec32af3005b7d49c97a9d5c8926d4b57eb59bb202935888e6bbb92fcb913081a (checked twice, equal), branch main.
